@@ -1,0 +1,20 @@
+=== 2026-12-11T20:53:53 ===
+GPU: Intel(R) UHD Graphics (3.3.0 - Build 32.0.101.7088)
+Resolution: 1920x1078, vsync off, occlusion culling ON
+City baked in 37 ms; first frame 9444 ms after engine start
+Frames 21267 over 95.5 s
+Average fps 222.8; median frame 4.55 ms; 1% worst frames 6.47 ms (155 fps); slowest 138.9 ms
+Frames slower than 60 fps: 2 (0.0%)
+Average draw calls 32, objects drawn 32
+Video memory 23 MB, static memory 40 MB
+
+=== 2026-12-11T20:55:45 ===
+GPU: Intel(R) UHD Graphics (3.3.0 - Build 32.0.101.7088)
+Resolution: 1920x1080, vsync off, occlusion culling OFF
+City baked in 38 ms; first frame 3097 ms after engine start
+Frames 21941 over 95.4 s
+Average fps 229.9; median frame 4.17 ms; 1% worst frames 6.85 ms (146 fps); slowest 130.4 ms
+Frames slower than 60 fps: 12 (0.1%)
+Average draw calls 61, objects drawn 61
+Video memory 23 MB, static memory 40 MB
+

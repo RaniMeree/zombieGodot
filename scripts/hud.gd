@@ -1,0 +1,50 @@
+﻿extends CanvasLayer
+## Minimal HUD: performance readout (F3 toggles) and an aiming dot.
+
+var player: Node
+var stats: Label
+var dot: ColorRect
+
+
+func _ready() -> void:
+	stats = Label.new()
+	stats.position = Vector2(12, 10)
+	stats.add_theme_font_size_override("font_size", 16)
+	stats.add_theme_color_override("font_color", Color(0.9, 0.95, 0.9))
+	stats.add_theme_color_override("font_outline_color", Color.BLACK)
+	stats.add_theme_constant_override("outline_size", 4)
+	add_child(stats)
+	dot = ColorRect.new()
+	dot.size = Vector2(4, 4)
+	dot.color = Color(1, 1, 1, 0.85)
+	dot.set_anchors_preset(Control.PRESET_CENTER)
+	dot.position -= Vector2(2, 2)
+	add_child(dot)
+
+
+func _unhandled_input(e: InputEvent) -> void:
+	if e.is_action_pressed("toggle_stats"):
+		stats.visible = not stats.visible
+
+
+var frame := 0
+
+
+func _process(_dt: float) -> void:
+	frame += 1
+	if frame == 90 and "--shot" in OS.get_cmdline_user_args():
+		# Test hook: save what the player sees, then quit.
+		get_viewport().get_texture().get_image().save_png(ProjectSettings.globalize_path("res://shots/player_view.png"))
+		get_tree().quit()
+	dot.visible = player != null and player.aiming
+	if not stats.visible:
+		return
+	stats.text = "%d fps  (%.1f ms a frame)\ndraw calls %d   objects %d\nvideo mem %.0f MB   static mem %.0f MB\n%s\nWASD move, Shift run, right mouse aim, Esc free mouse, F3 hide" % [
+		Engine.get_frames_per_second(),
+		1000.0 / maxf(1.0, Engine.get_frames_per_second()),
+		Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),
+		Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME),
+		Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0,
+		Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576.0,
+		"occlusion culling ON" if get_viewport().use_occlusion_culling else "occlusion culling OFF",
+	]
