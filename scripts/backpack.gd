@@ -314,11 +314,14 @@ func _use(id: String) -> void:
 		player.weapons.hold("fists" if player.weapons.current == id else id)
 		return
 	if it.has("use"):
-		var u: Dictionary = it.use
-		player.hp = minf(100.0, player.hp + float(u.get("hp", 0)))
-		player.food = minf(100.0, player.food + float(u.get("food", 0)))
-		player.water = minf(100.0, player.water + float(u.get("water", 0)))
 		player.inv.remove(id)
+		player.surv.eat(it.use)
+		return
+	if id == "antibiotics":
+		player.surv.take_antibiotics()
+		return
+	if id == "serum":
+		player.surv.inject_serum()
 		return
 	if it.has("wear"):
 		player.inv.wear(id)
@@ -384,6 +387,10 @@ func _unhandled_input(e: InputEvent) -> void:
 		take_all()
 		get_viewport().set_input_as_handled()
 	elif not visible and e.is_action_pressed("interact") and player.alive:
+		if player.surv.near_bed():
+			player.surv.sleep()
+			get_viewport().set_input_as_handled()
+			return
 		var s: Dictionary = loot.nearest(player.global_position)
 		if not s.is_empty():
 			if not open(s, true):

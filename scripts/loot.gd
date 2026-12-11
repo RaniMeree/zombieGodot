@@ -15,6 +15,8 @@ var spots: Array = []  # {"pos", "kind", "label", "items" (null until searched),
 func setup(city: Node, p) -> void:
 	player = p
 	for c in city.get_meta("containers", []):
+		if c[1] == "bed":
+			continue  # beds are for sleeping (survival.gd)
 		spots.append({"pos": c[0], "kind": c[1], "label": c[2], "items": null, "pile": null})
 	print("Places to search: %d" % spots.size())
 
@@ -25,7 +27,7 @@ func nearest(at: Vector3, reach := REACH) -> Dictionary:
 	var bd := reach
 	for s in spots:
 		var d: float = Vector2(s.pos.x - at.x, s.pos.z - at.z).length()
-		if d < bd and (s.items == null or not s.items.is_empty() or s.pile == null):
+		if d < bd and s.kind != "bed" and (s.items == null or not s.items.is_empty() or s.pile == null):
 			bd = d
 			best = s
 	return best

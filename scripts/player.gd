@@ -33,6 +33,9 @@ var weapons  # weapons.gd
 var inv = preload("res://scripts/inventory.gd").new()  # the backpack
 var food := 100.0   # filled by eating; stage 7 makes them run down
 var water := 100.0
+var surv = preload("res://scripts/survival.gd").new()  # food, water, rest, cold, infection (stage 7)
+var moving_now := false
+var sprinting_now := false
 var cam_yaw: Node3D
 var cam_pitch: Node3D
 var arm: SpringArm3D
@@ -87,6 +90,9 @@ func _ready() -> void:
 	weapons = preload("res://scripts/weapons.gd").new()
 	weapons.player = self
 	add_child(weapons)
+	add_child(surv)
+	# Your own clothes (a T-shirt, trousers and sneakers: a little warmth).
+	inv.worn = {"top": "top_8", "bottom": "bottom_0", "shoes": "shoes_2"}
 	# A new survivor (player.js respawn): the old backpack, a map and a baseball bat in hand.
 	inv.give("map")
 	weapons.give("bat")
@@ -168,12 +174,20 @@ func kick(k: float) -> void:
 	yaw += randf_range(-k, k) * 0.6
 
 
-## Zombie bites (stage 5) and falls call this.
+## Zombie bites (stage 5) call this: armour softens it, and it may infect you.
 func take_damage(n: float) -> void:
 	if not alive:
 		return
-	hp = maxf(0.0, hp - n * (1.0 - inv.armor()))
 	hurt_t = 0.4
+	surv.bitten()
+	lose(n * (0.6 if inv.count("vest") > 0 else 1.0) * (1.0 - inv.armor()))
+
+
+## Health lost to anything (hunger, cold, the turn).
+func lose(n: float) -> void:
+	if not alive:
+		return
+	hp = maxf(0.0, hp - n)
 	if hp <= 0.0:
 		alive = false
 		body.once = ""
@@ -195,10 +209,15 @@ func _physics_process(dt: float) -> void:
 	if sprint:
 		stamina = maxf(0.0, stamina - dt * 11.0)
 	elif weapons.cool <= 0.0:
-		stamina = minf(100.0, stamina + dt * (9.0 if moving else 18.0))
+		var hungry := 0.5 if food < 20.0 or water < 20.0 else 1.0
+		stamina = minf(100.0, stamina + dt * (9.0 if moving else 18.0) * hungry * (0.5 + 0.5 * surv.energy / 100.0))
 	var top := 0.0
 	if moving:
-		top = SPRINT if sprint else (SNEAK if sneaking else (AIM_WALK if aiming else WALK))
+		top = SPRINT if sprint else (SNEAK if sneaking else (AIM_WALK if aiming else WALK * (0.8 if surv.energy < 15.0 else 1.0)))
+		top *= surv.cold_mul
+	moving_now = moving
+	sprinting_now = sprint
+	surv.tick(dt, moving, sprint, weapons.cool > 0.0)
 	var air := not is_on_floor()
 	var k := minf(1.0, dt * (1.2 if air else 14.0))
 	if not (air and not moving):

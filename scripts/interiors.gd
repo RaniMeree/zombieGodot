@@ -625,6 +625,7 @@ func flat(parent: Node3D, hr: Rect2, h: float, front_min_z: bool, ext: SurfaceTo
 	var bv := D - 2.3
 	_lb(st_x, 0.4, 0.15, bv, 1.6, 0.35, 2.0, Color(0.25, 0.18, 0.12), true)            # bed
 	_lb(st_x, 0.42, 0.5, bv + 0.02, 1.56, 0.2, 1.96, Color(0.55, 0.53, 0.47))          # mattress
+	_spot(1.2, bv + 1.0, "bed", "Bed")
 	_lob(st_x, 1.3, 0.73, bv + 0.9, Vector3(1.4, 0.06, 1.2), irng.randf_range(-0.4, 0.4), [Color(0.3, 0.12, 0.1), Color(0.2, 0.25, 0.35), Color(0.35, 0.33, 0.2)][k % 3])
 	_lb(st_x, wb - 0.7, 0.15, dm + 0.5, 0.6, 2.0, 1.2, Color(0.28, 0.2, 0.13), true)    # wardrobe
 	_spot(wb - 0.4, dm + 1.1, "wardrobe", "Wardrobe")

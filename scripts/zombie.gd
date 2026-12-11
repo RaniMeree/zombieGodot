@@ -41,6 +41,7 @@ var age := 0.0  # days since it turned (fresh ones: the brain dies over 3 days)
 var sleep := false
 var home := Rect2()
 var roused := false
+var hiding := false  # a fresh one going indoors at daybreak
 var lost_t := 0.0
 var alert_t := 0.0
 var noise_at := Vector2.INF

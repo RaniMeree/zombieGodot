@@ -88,6 +88,38 @@ func setup(city: Node, p) -> void:
 	print("Zombies: %d" % list.size())
 
 
+## Sunset: the sleepers pour out into the streets and fresh ones come out
+## round you (more as the days go by).
+func on_nightfall(day_no: int) -> void:
+	night = true
+	var week := (day_no - 1) / 7
+	var n := mini(14 + 4 * week, 6 + 2 * day_no + 3 * week)
+	var pp: Vector3 = player.global_position
+	for z in list:
+		z.hiding = false
+		z.roused = false
+		if z.sleep:
+			z.sleep = false
+			z.home = Rect2()
+	var made := 0
+	for k in range(n * 4):
+		if made >= n:
+			break
+		var s := _free_spot(pp.x, pp.z, 22.0, 52.0)
+		if s != Vector2.INF:
+			spawn_fresh(s.x, s.y, _pick_type(), randf() * 1.5)
+			made += 1
+
+
+## Sunrise: the fresh ones go back indoors (they leave once out of sight).
+func on_daybreak() -> void:
+	night = false
+	for z in list:
+		if z.alive and z.fresh and not z.sleep:
+			z.hiding = true
+			z.roused = false
+
+
 func _pick_type() -> String:
 	var r := randf()
 	return "soldier" if r < 0.04 else "police" if r < 0.22 else "nurse" if r < 0.34 else "firefighter" if r < 0.42 else "civilian"
@@ -755,6 +787,12 @@ func _process(dt: float) -> void:
 			if z.dead_t > 10.0:
 				list.remove_at(i)
 				z.queue_free()
+		elif z.hiding and not z.chasing and z.position.distance_to(pp) > 40.0:
+			if held != null and held.z == z:
+				continue
+			z.drop_body()
+			list.remove_at(i)
+			z.queue_free()  # gone indoors for the day
 
 
 func _crawl(z, dt: float, px: float, pz: float, sense: float, target: bool) -> void:

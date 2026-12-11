@@ -6,6 +6,13 @@ extends Node3D
 const CITY_SCENE := "res://scenes/city.scn"
 
 var city: Node3D
+var clock  # world_clock.gd
+var env: Environment
+var sun: DirectionalLight3D
+var rain
+var street_lights: Array = []
+var wx_light := 1.0
+var zm
 
 
 func _ready() -> void:
@@ -22,6 +29,8 @@ func _ready() -> void:
 	get_tree().set_meta("city_ms", city_ms)
 	get_tree().set_meta("city_source", source)
 	print("City %s in %.0f ms, %d buildings" % [source, city_ms, city.get_meta("buildings", 0)])
+	clock = preload("res://scripts/world_clock.gd").new()
+	add_child(clock)
 	_environment()
 	var args := OS.get_cmdline_user_args()
 	if "--no-occ" in args:
@@ -39,16 +48,19 @@ func _ready() -> void:
 				player.position = sp[0]
 				player.yaw = sp[1]
 		add_child(player)
+		player.surv.setup(player, clock, city)
 		var lt := preload("res://scripts/loot.gd").new()
 		lt.add_to_group("loot")
 		add_child(lt)
 		lt.setup(city, player)
 		if not "--no-zombies" in args:
-			var zm := preload("res://scripts/zombies.gd").new()
+			zm = preload("res://scripts/zombies.gd").new()
 			zm.add_to_group("zombies")
-			zm.night = not "--day" in args
+			zm.night = clock.night
 			add_child(zm)
 			zm.setup(city, player)
+			clock.nightfall.connect(func(): zm.on_nightfall(clock.day_no()))
+			clock.daybreak.connect(zm.on_daybreak)
 			if "--ztest" in args:
 				add_child(preload("res://scripts/zombie_test.gd").new())
 		var hud := preload("res://scripts/hud.gd").new()
@@ -61,14 +73,17 @@ func _ready() -> void:
 		bp.player = player
 		bp.loot = lt
 		add_child(bp)
+		if "--survtest" in args:
+			add_child(preload("res://scripts/surv_test.gd").new())
 		if "--loottest" in args:
 			add_child(preload("res://scripts/loot_test.gd").new())
 
 
 func _environment() -> void:
-	# Night, overcast, raining: near-black sky, cold dim moonlight, dark fog.
-	var day := "--day" in OS.get_cmdline_user_args()
-	var env := Environment.new()
+	# The look slides between a grey overcast day and a near-black night
+	# (cold dim moonlight, dark fog) as the clock turns: see _process.
+	var day: bool = not clock.night
+	env = Environment.new()
 	env.background_mode = Environment.BG_COLOR
 	env.background_color = Color(0.42, 0.44, 0.47) if day else Color(0.025, 0.03, 0.04)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
@@ -76,7 +91,7 @@ func _environment() -> void:
 	env.ambient_light_energy = 0.7 if day else 0.16
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.tonemap_exposure = 1.0 if day else 1.25
-	env.glow_enabled = not day and not "--no-glow" in OS.get_cmdline_user_args()
+	env.glow_enabled = not "--no-glow" in OS.get_cmdline_user_args()
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--scale="):
 			get_viewport().scaling_3d_scale = float(a.substr(8))
@@ -88,13 +103,53 @@ func _environment() -> void:
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
-	var sun := DirectionalLight3D.new()
+	sun = DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-50.0, -35.0, 0.0)
 	sun.light_energy = 0.55 if day else 0.07
 	sun.light_color = Color(0.85, 0.88, 0.95) if day else Color(0.6, 0.7, 1.0)
 	add_child(sun)
-	if not day:
-		add_child(preload("res://scripts/rain.gd").new())
+	rain = preload("res://scripts/rain.gd").new()
+	add_child(rain)
+	# Street and alley lamps come on at dusk (lights inside the walk-in rooms stay on).
+	var rects: Array = city.get_meta("interior_rects", [])
+	for l in city.find_children("*", "OmniLight3D", true, false):
+		var p: Vector3 = (l as Node3D).global_position
+		var inside := false
+		for r in rects:
+			if (r as Rect2).grow(0.5).has_point(Vector2(p.x, p.z)):
+				inside = true
+		if not inside:
+			street_lights.append(l)
+	_sky(0.0)
+
+
+func _process(dt: float) -> void:
+	_sky(dt)
+
+
+## Day and night colours mixed by how dark it is, dimmed by the weather.
+func _sky(dt: float) -> void:
+	var d: float = clock.darkness()
+	var w: Dictionary = clock.wx()
+	wx_light += (float(w.light) - wx_light) * (1.0 if dt == 0.0 else minf(1.0, dt * 0.3))
+	var l := wx_light
+	var day_bg := Color(0.42, 0.44, 0.47) * (0.55 + 0.45 * l)
+	env.background_color = day_bg.lerp(Color(0.025, 0.03, 0.04), d)
+	env.fog_light_color = env.background_color
+	env.ambient_light_color = Color(0.55, 0.57, 0.6).lerp(Color(0.38, 0.42, 0.52), d)
+	env.ambient_light_energy = lerpf(0.7 * (0.6 + 0.4 * l), 0.16, d)
+	env.tonemap_exposure = lerpf(1.0, 1.25, d)
+	env.glow_intensity = lerpf(0.0, 0.6, d)
+	env.fog_density = lerpf(0.008 + 0.012 * (1.0 - l), 0.03, d)
+	sun.light_energy = lerpf(0.55 * l, 0.07, d)
+	sun.light_color = Color(0.85, 0.88, 0.95).lerp(Color(0.6, 0.7, 1.0), d)
+	var on := d > 0.35
+	if street_lights.size() > 0 and (street_lights[0] as Light3D).visible != on:
+		for s in street_lights:
+			(s as Light3D).visible = on
+	rain.set_kind(clock.kind)
+	if zm:
+		zm.night = clock.night
 
 
 func _key(action: String, keys: Array) -> void:

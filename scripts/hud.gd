@@ -10,6 +10,9 @@ var prompt: Label
 var toasts: Label
 var notes: Array = []   # [text, time left]
 var seen_inv := {}
+var clock_line: Label
+var fever: TextureRect
+var shut: ColorRect  # eyes shut while you sleep
 
 
 func _ready() -> void:
@@ -34,6 +37,33 @@ func _ready() -> void:
 	weapon.position = Vector2(-420, -90)
 	weapon.size = Vector2(400, 70)
 	weapon.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	# The fever: the edges of the screen go dark red and throb.
+	fever = TextureRect.new()
+	var g := Gradient.new()
+	g.set_color(0, Color(0.43, 0.04, 0.04, 0.0))
+	g.set_color(1, Color(0.16, 0.0, 0.0, 0.85))
+	g.add_point(0.55, Color(0.43, 0.04, 0.04, 0.0))
+	var gt := GradientTexture2D.new()
+	gt.gradient = g
+	gt.fill = GradientTexture2D.FILL_RADIAL
+	gt.fill_from = Vector2(0.5, 0.5)
+	gt.fill_to = Vector2(1.0, 1.0)
+	fever.texture = gt
+	fever.set_anchors_preset(Control.PRESET_FULL_RECT)
+	fever.stretch_mode = TextureRect.STRETCH_SCALE
+	fever.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	fever.modulate.a = 0.0
+	add_child(fever)
+	move_child(fever, 0)
+	shut = ColorRect.new()
+	shut.color = Color(0, 0, 0, 0)
+	shut.set_anchors_preset(Control.PRESET_FULL_RECT)
+	shut.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(shut)
+	move_child(shut, 0)
+	clock_line = _label(Vector2.ZERO, 18)
+	clock_line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	clock_line.size = Vector2(700, 30)
 	prompt = _label(Vector2.ZERO, 20)
 	prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	prompt.size = Vector2(600, 30)
@@ -92,13 +122,35 @@ func _process(_dt: float) -> void:
 	bars.position = Vector2(20, vp.y - 90)
 	weapon.position = Vector2(vp.x - 420, vp.y - 90)
 	if player:
-		bars.text = "Health %d    Stamina %d%s" % [roundi(player.hp), roundi(player.stamina), "   (out of breath)" if player.winded else ""]
+		var sv = player.surv
+		bars.text = "Health %d   Breath %d   Food %d   Water %d   Rest %d   Body %.1f °C%s" % [roundi(player.hp), roundi(player.stamina), roundi(player.food), roundi(player.water), roundi(sv.energy), sv.temp, "   (out of breath)" if player.winded else ""]
+		var bad: Array = []
+		if not sv.infection.is_empty():
+			bad.append("INFECTED: turns in " + sv.turns_in() + ("  (the serum still works)" if sv.clock.t - sv.infection.at < sv.clock.CYCLE else ""))
+		if sv.temp < 35.5:
+			bad.append("Freezing")
+		if player.food < 15.0:
+			bad.append("Starving")
+		if player.water < 15.0:
+			bad.append("Thirsty")
+		if sv.energy < 12.0:
+			bad.append("Worn out")
+		if sv.wet > 0.3:
+			bad.append("Soaked")
+		if not bad.is_empty():
+			bars.text = "  ·  ".join(bad) + "\n" + bars.text
+		var ck = sv.clock
+		clock_line.position = Vector2(vp.x / 2.0 - 350.0, 12.0)
+		clock_line.text = "%s    %s    %s, %d °C" % [ck.clock_text(), ck.date_text(), ck.wx().name, roundi(ck.air_temp())]
+		var k: float = sv.inf_k()
+		fever.modulate.a = maxf(0.0, (k - 0.15) * 1.1) * (0.85 + 0.15 * sin(Time.get_ticks_msec() / 600.0)) if k > 0.0 else 0.0
+		shut.color.a = move_toward(shut.color.a, 0.92 if sv.sleeping else 0.0, _dt * 1.5)
 		if player.grabbed:
 			var zm := get_tree().get_first_node_in_group("zombies")
 			if zm and zm.held != null:
 				bars.text += "\nGRABBED! Tap W A S D to break free  %d / %d" % [zm.held.got, zm.held.need]
 		if not player.alive:
-			bars.text = "YOU DIED.  Press Enter to try again"
+			bars.text = ("YOU FROZE TO DEATH." if player.surv.froze else ("THE BITE TOOK YOU. YOU TURNED." if player.surv.turned else "YOU DIED.")) + "  Press Enter to try again"
 		weapon.text = player.weapons.hud_line()
 		prompt.position = Vector2(vp.x / 2.0 - 300.0, vp.y * 0.62)
 		prompt.text = ""
@@ -108,6 +160,8 @@ func _process(_dt: float) -> void:
 			var s: Dictionary = lt.nearest(player.global_position)
 			if not s.is_empty():
 				prompt.text = "E   " + ("Search: " if s.items == null else "") + s.label + ("  (empty)" if s.items != null and s.items.is_empty() else "")
+		if player.surv.near_bed() and not player.surv.sleeping and player.alive:
+			prompt.text = "E   Sleep"
 		toasts.position = Vector2(vp.x - 440.0, 150.0)
 		var tl: Array = []
 		for n in notes.duplicate():
@@ -119,7 +173,7 @@ func _process(_dt: float) -> void:
 		toasts.text = "\n".join(tl)
 	if not stats.visible:
 		return
-	stats.text = "%d fps  (%.1f ms a frame)\ndraw calls %d   objects %d\nvideo mem %.0f MB   static mem %.0f MB\n%s\nWASD move, Shift run, Alt sneak, Space jump, right mouse aim, click attack, Q switch, R reload, E search, Tab backpack, F light, Esc mouse, F3 hide" % [
+	stats.text = "%d fps  (%.1f ms a frame)\ndraw calls %d   objects %d\nvideo mem %.0f MB   static mem %.0f MB\n%s\nWASD move, Shift run, Alt sneak, Space jump, right mouse aim, click attack, Q switch, R reload, E search or sleep, Tab backpack, N skip to dusk/dawn, F light, Esc mouse, F3 hide" % [
 		Engine.get_frames_per_second(),
 		1000.0 / maxf(1.0, Engine.get_frames_per_second()),
 		Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),
