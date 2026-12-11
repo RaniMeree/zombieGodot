@@ -39,6 +39,10 @@ func _ready() -> void:
 				player.position = sp[0]
 				player.yaw = sp[1]
 		add_child(player)
+		var lt := preload("res://scripts/loot.gd").new()
+		lt.add_to_group("loot")
+		add_child(lt)
+		lt.setup(city, player)
 		if not "--no-zombies" in args:
 			var zm := preload("res://scripts/zombies.gd").new()
 			zm.add_to_group("zombies")
@@ -52,6 +56,13 @@ func _ready() -> void:
 		if "--pose" in args:
 			add_child(preload("res://scripts/pose_test.gd").new())
 		add_child(hud)
+		var bp := preload("res://scripts/backpack.gd").new()
+		bp.add_to_group("backpack")
+		bp.player = player
+		bp.loot = lt
+		add_child(bp)
+		if "--loottest" in args:
+			add_child(preload("res://scripts/loot_test.gd").new())
 
 
 func _environment() -> void:
@@ -108,6 +119,8 @@ func _setup_input() -> void:
 	_key("reload", [KEY_R])
 	_key("sneak", [KEY_ALT])
 	_key("jump", [KEY_SPACE])
+	_key("interact", [KEY_E])
+	_key("backpack", [KEY_TAB])
 	if not InputMap.has_action("attack"):
 		InputMap.add_action("attack")
 		var lm := InputEventMouseButton.new()

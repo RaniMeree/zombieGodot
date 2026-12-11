@@ -20,6 +20,7 @@ extends Node3D
 ## - Bodies in the streets draw the dead to eat (stageFeeds).
 
 const Z := preload("res://scripts/zombie.gd")
+const IT := preload("res://scripts/items.gd")
 const KINDS := ["zombiegirl", "copzombie", "warzombie", "yaku"]
 const WALKER_TYPE := {"copzombie": "police", "warzombie": "soldier", "zombiegirl": "civilian", "yaku": "civilian"}
 const TYPES := {
@@ -142,6 +143,7 @@ func spawn(n: int, px: float, pz: float, min_dist: float, area := Rect2()) -> Ar
 		z.h = _height(z.model)
 		z.hp = 3.0 if randf() < 0.3 else 2.0
 		z.speed_mul = randf_range(0.8, 1.25)
+		z.loot = IT.zombie_loot(z.type, false)  # old ones: most of what they carried is gone
 		z.position = Vector3(x, 0, zz)
 		_add(z)
 		made.append(z)
@@ -160,6 +162,7 @@ func spawn_fresh(x: float, zz: float, type: String, age: float):
 	z.speed_mul = randf_range(0.95, 1.05)
 	z.fresh = true
 	z.age = age
+	z.loot = IT.zombie_loot(type, true)
 	z.position = Vector3(x, 0, zz)
 	_add(z)
 	return z
@@ -322,6 +325,14 @@ func wound(z, dmg: float, n: Vector2, push: float, part: String) -> void:
 		z.hitbox.collision_layer = 0
 		if held != null and held.z == z:
 			_free("gone")
+		if not z.loot.is_empty():
+			var lt := get_tree().get_first_node_in_group("loot")
+			if lt:
+				var items := {}
+				for id in z.loot:
+					items[id] = items.get(id, 0) + IT.pack_size(id)
+				lt.add_pile(z.position, "Dead " + IT.zombie_label(z.type), items)
+			z.loot = []
 		if z.body != null:
 			if z.crawler:
 				z.body.anim.pause()  # lies still where it crawled

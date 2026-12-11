@@ -1,0 +1,144 @@
+extends Node3D
+## Things in the world: the places you can search (desks, lockers, gun racks,
+## kitchen cupboards, fridges, wardrobes, dumpsters, trash bags, cars) and the
+## piles on the ground (what the dead carried, what you dropped). What is in a
+## place is decided the first time someone looks (items.gd fill). A car boot
+## only opens with a crowbar. E within 2.2 m opens it in the backpack window.
+
+const I := preload("res://scripts/items.gd")
+const REACH := 2.2
+
+var player
+var spots: Array = []  # {"pos", "kind", "label", "items" (null until searched), "pile" (node or null)}
+
+
+func setup(city: Node, p) -> void:
+	player = p
+	for c in city.get_meta("containers", []):
+		spots.append({"pos": c[0], "kind": c[1], "label": c[2], "items": null, "pile": null})
+	print("Places to search: %d" % spots.size())
+
+
+## The nearest place or pile within reach of `at`, or {}.
+func nearest(at: Vector3, reach := REACH) -> Dictionary:
+	var best := {}
+	var bd := reach
+	for s in spots:
+		var d: float = Vector2(s.pos.x - at.x, s.pos.z - at.z).length()
+		if d < bd and (s.items == null or not s.items.is_empty() or s.pile == null):
+			bd = d
+			best = s
+	return best
+
+
+## Open it: fill it the first time. Returns false when it stays shut.
+func open(s: Dictionary) -> bool:
+	if s.kind == "trunk" and s.items == null and player.inv.count("crowbar") <= 0:
+		return false
+	if s.items == null:
+		s.items = {}
+		for id in I.fill(s.kind):
+			s.items[id] = s.items.get(id, 0) + I.pack_size(id)
+	return true
+
+
+## Move `n` of `id` from the place into the backpack, as much as fits.
+## A bag is put on if it is bigger than yours (yours stays here); a smaller one stays.
+## Returns how many were taken (-1: a bag that was not worth taking).
+func take(s: Dictionary, id: String, n: int) -> int:
+	var have: int = s.items.get(id, 0)
+	n = mini(n, have)
+	if n <= 0:
+		return 0
+	var inv = player.inv
+	var it := I.item(id)
+	if it.has("bag"):
+		if float(it.bag) <= inv.capacity():
+			return -1
+		_put(s, id, -1)
+		_put(s, inv.bag, 1)
+		inv.bag = id
+		inv.changed.emit()
+		return 1
+	var k := 0
+	while k < n and inv.fits(id):
+		k += 1
+		inv.items[id] = inv.items.get(id, 0) + 1
+	if k > 0:
+		inv.changed.emit()
+		if player.weapons.DATA.has(id):
+			player.weapons._fresh(id)
+		_put(s, id, -k)
+	return k
+
+
+## Take everything that fits. Returns [taken ids, left ids].
+func take_all(s: Dictionary) -> Array:
+	var taken: Array = []
+	var left: Array = []
+	for id in s.items.keys():
+		var n := take(s, id, s.items[id])
+		if n > 0:
+			taken.append(id)
+		if s.items.has(id):
+			left.append(id)
+	return [taken, left]
+
+
+func _put(s: Dictionary, id: String, n: int) -> void:
+	var v: int = s.items.get(id, 0) + n
+	if v <= 0:
+		s.items.erase(id)
+	else:
+		s.items[id] = v
+	if s.pile != null:
+		_draw_pile(s)
+
+
+## A pile on the ground at `at` (a dead one's things, what you dropped).
+func add_pile(at: Vector3, label: String, items: Dictionary) -> Dictionary:
+	var s := {"pos": Vector3(at.x, 0.0, at.z), "kind": "pile", "label": label, "items": items, "pile": Node3D.new()}
+	add_child(s.pile)
+	s.pile.position = s.pos
+	spots.append(s)
+	_draw_pile(s)
+	return s
+
+
+## Drop `n` of `id` from the backpack onto the pile at your feet (or a new one).
+func drop(id: String, n: int) -> void:
+	var inv = player.inv
+	n = inv.remove(id, n)
+	if n <= 0:
+		return
+	var at: Vector3 = player.global_position + player.facing_dir() * 0.6
+	var s := {}
+	for p in spots:
+		if p.kind == "pile" and Vector2(p.pos.x - at.x, p.pos.z - at.z).length() < 1.2:
+			s = p
+			break
+	if s.is_empty():
+		s = add_pile(at, "On the ground", {})
+	_put(s, id, n)
+
+
+func _draw_pile(s: Dictionary) -> void:
+	for c in s.pile.get_children():
+		c.queue_free()
+	var k := 0
+	for id in s.items:
+		if k >= 5:
+			break
+		var sp := Sprite3D.new()
+		sp.texture = I.icon(id, 64)
+		sp.pixel_size = 0.32 / 64.0
+		sp.rotation = Vector3(-PI / 2.0, randf() * TAU, 0.0)
+		sp.position = Vector3(randf_range(-0.35, 0.35), 0.03 + k * 0.004, randf_range(-0.35, 0.35))
+		sp.modulate = Color(0.85, 0.85, 0.85)
+		sp.shaded = false
+		s.pile.add_child(sp)
+		k += 1
+	if s.items.is_empty():
+		s.pile.queue_free()
+		s.pile = null
+		spots.erase(s)

@@ -30,6 +30,9 @@ var torch: SpotLight3D
 var model: Node3D
 var body  # character.gd
 var weapons  # weapons.gd
+var inv = preload("res://scripts/inventory.gd").new()  # the backpack
+var food := 100.0   # filled by eating; stage 7 makes them run down
+var water := 100.0
 var cam_yaw: Node3D
 var cam_pitch: Node3D
 var arm: SpringArm3D
@@ -84,12 +87,25 @@ func _ready() -> void:
 	weapons = preload("res://scripts/weapons.gd").new()
 	weapons.player = self
 	add_child(weapons)
-	# Until the backpack and loot come (stage 6): everything from the test arms room.
-	for w in ["bat", "knife", "crowbar", "axe", "pistol", "shotgun", "rifle"]:
-		weapons.give(w)
-	weapons.ammo = {"ammo9": 45, "shells": 18, "ammo556": 60}
+	# A new survivor (player.js respawn): the old backpack, a map and a baseball bat in hand.
+	inv.give("map")
+	weapons.give("bat")
+	weapons.hold("bat")
+	if "--testkit" in OS.get_cmdline_user_args():
+		# The browser game's TEST ARMS, for trying things out: every weapon and some rounds.
+		inv.bag = "armybag"
+		for w in ["knife", "crowbar", "axe", "pistol", "shotgun", "rifle"]:
+			weapons.give(w, true)
+		inv.give("ammo9", 45)
+		inv.give("shells", 18)
+		inv.give("ammo556", 60)
 	if not "--shot" in OS.get_cmdline_user_args():
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+func _window_open() -> bool:
+	var bp := get_tree().get_first_node_in_group("backpack")
+	return bp != null and bp.visible
 
 
 static func make_torch() -> SpotLight3D:
@@ -132,7 +148,7 @@ func _unhandled_input(e: InputEvent) -> void:
 		pitch = clampf(pitch - e.relative.y * SENS, -1.2, 0.9)
 	elif e.is_action_pressed("ui_cancel"):
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	elif e is InputEventMouseButton and e.pressed and not captured:
+	elif e is InputEventMouseButton and e.pressed and not captured and not _window_open():
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		settle = 0.2
 
@@ -156,7 +172,7 @@ func kick(k: float) -> void:
 func take_damage(n: float) -> void:
 	if not alive:
 		return
-	hp = maxf(0.0, hp - n)
+	hp = maxf(0.0, hp - n * (1.0 - inv.armor()))
 	hurt_t = 0.4
 	if hp <= 0.0:
 		alive = false

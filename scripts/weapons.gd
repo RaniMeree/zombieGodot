@@ -25,10 +25,8 @@ const GUN_GRIP := Basis(Vector3(0, 1, 0), Vector3(1, 0, 0), Vector3(0, 0, -1))
 const GUN_AT := Vector3(0.0, -0.02, -0.06)
 
 var player  # player.gd
-var owned: Array = ["fists"]           # weapon ids you carry, in Q order
 var wear := {}                         # id -> uses left (melee)
 var loaded := {}                       # id -> rounds in the gun
-var ammo := {"ammo9": 0, "shells": 0, "ammo556": 0}
 var current := "fists"
 var cool := 0.0                        # time until the next swing or shot
 var reload_t := 0.0                    # > 0 while reloading
@@ -53,15 +51,47 @@ func _ready() -> void:
 	add_child(flash)
 
 
-func give(id: String) -> void:
-	if not DATA.has(id) or id in owned:
+## The weapons you carry, in Q order: your fists, then those in the backpack.
+func owned() -> Array:
+	var o: Array = ["fists"]
+	for id in player.inv.items:
+		if DATA.has(id):
+			o.append(id)
+	return o
+
+
+func ammo(id: String) -> int:
+	return player.inv.count(id)
+
+
+## Into the backpack (a found gun is empty; `full` loads it).
+func give(id: String, full := false) -> void:
+	if not DATA.has(id):
 		return
-	owned.append(id)
+	player.inv.give(id)
+	_fresh(id)
+	if full and DATA[id].has("gun"):
+		loaded[id] = DATA[id].gun.mag
+
+
+func _fresh(id: String) -> void:
 	var d: Dictionary = DATA[id]
-	if d.has("melee") and d.melee.has("uses"):
+	if d.has("melee") and d.melee.has("uses") and not wear.has(id):
 		wear[id] = d.melee.uses
-	if d.has("gun"):
-		loaded[id] = d.gun.mag
+	if d.has("gun") and not loaded.has(id):
+		loaded[id] = 0
+
+
+## Take this one in hand (the backpack: Hold).
+func hold(id: String) -> void:
+	if id != "fists" and player.inv.count(id) <= 0:
+		return
+	if id != "fists":
+		_fresh(id)
+	reload_t = 0.0
+	current = id
+	cool = 0.35
+	_hold_model()
 
 
 func info() -> Dictionary:
@@ -74,10 +104,13 @@ func is_gun() -> bool:
 
 ## Q / mouse wheel: the next (or previous) weapon you carry.
 func switch(step := 1) -> void:
-	if reload_t > 0.0 or owned.size() < 2:
+	var o := owned()
+	if reload_t > 0.0 or o.size() < 2:
 		return
-	var i := (owned.find(current) + step + owned.size()) % owned.size()
-	current = owned[i]
+	var i := (o.find(current) + step + o.size()) % o.size()
+	current = o[i]
+	if current != "fists":
+		_fresh(current)
 	cool = 0.35
 	_hold_model()
 
@@ -86,7 +119,7 @@ func hud_line() -> String:
 	var d: Dictionary = DATA[current]
 	var s: String = d.name
 	if d.has("gun"):
-		s += "   %d / %d %s" % [loaded.get(current, 0), ammo[d.gun.ammo], AMMO_NAMES[d.gun.ammo]]
+		s += "   %d / %d %s" % [loaded.get(current, 0), ammo(d.gun.ammo), AMMO_NAMES[d.gun.ammo]]
 		if reload_t > 0.0:
 			s += "   reloading"
 	elif wear.has(current):
@@ -106,6 +139,10 @@ func _say(t: String) -> void:
 func tick(dt: float, trigger: bool, trigger_pressed: bool, aiming: bool) -> void:
 	cool -= dt
 	msg_t -= dt
+	if current != "fists" and player.inv.count(current) <= 0:
+		current = "fists"  # dropped or put away
+		reload_t = 0.0
+		_hold_model()
 	if flash_t > 0.0:
 		flash_t -= dt
 		flash.visible = flash_t > 0.0
@@ -139,7 +176,7 @@ func reload() -> void:
 	var g: Dictionary = DATA[current].gun
 	if loaded.get(current, 0) >= g.mag:
 		return
-	if ammo[g.ammo] <= 0:
+	if ammo(g.ammo) <= 0:
 		_say("No %s left" % AMMO_NAMES[g.ammo])
 		return
 	reload_t = g.reload
@@ -149,12 +186,12 @@ func reload() -> void:
 func _finish_reload() -> void:
 	var g: Dictionary = DATA[current].gun
 	var need: int = g.mag - loaded.get(current, 0)
-	var take: int = 1 if g.get("shell", false) else mini(need, ammo[g.ammo])
-	take = mini(take, ammo[g.ammo])
+	var take: int = 1 if g.get("shell", false) else mini(need, ammo(g.ammo))
+	take = mini(take, ammo(g.ammo))
 	loaded[current] = loaded.get(current, 0) + take
-	ammo[g.ammo] -= take
+	player.inv.remove(g.ammo, take)
 	# A shotgun loads one shell at a time: keep going until full or out.
-	if g.get("shell", false) and loaded[current] < g.mag and ammo[g.ammo] > 0:
+	if g.get("shell", false) and loaded[current] < g.mag and ammo(g.ammo) > 0:
 		reload_t = g.reload
 		player.body.play_once("Reload", g.reload)
 
@@ -195,10 +232,13 @@ func _melee_land() -> void:
 			wear[current] -= 1
 			if wear[current] <= 0:
 				_say("Your %s broke" % DATA[current].name.to_lower())
-				owned.erase(current)
+				player.inv.remove(current)
 				wear.erase(current)
-				current = "fists"
-				_hold_model()
+				if player.inv.count(current) > 0:
+					_fresh(current)  # the next one of the same
+				else:
+					current = "fists"
+					_hold_model()
 			elif wear[current] == int(DATA[current].melee.uses * 0.15):
 				_say("Your %s is wearing out" % DATA[current].name.to_lower())
 
@@ -215,7 +255,7 @@ func _wall_between(a: Vector3, b: Vector3, target: Node) -> bool:
 func _fire(g: Dictionary, aiming: bool) -> void:
 	if loaded.get(current, 0) <= 0:
 		cool = 0.3
-		if ammo[g.ammo] > 0:
+		if ammo(g.ammo) > 0:
 			reload()
 		else:
 			_say("Click. No %s" % AMMO_NAMES[g.ammo])

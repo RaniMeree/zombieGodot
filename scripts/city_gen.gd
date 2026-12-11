@@ -33,6 +33,7 @@ var count := 0
 var quarters: Array = []
 var yards: Array = []
 var interiors  # interiors.gd: the walk-in police station and flats
+var containers: Array = []  # [position, kind, label]: places you can search (items.gd tables)
 
 
 func build(seed_val: int = 1928) -> Node3D:
@@ -56,6 +57,7 @@ func build(seed_val: int = 1928) -> Node3D:
 	root.set_meta("spawns", interiors.spawns)
 	root.set_meta("interior_views", interiors.views)
 	root.set_meta("interior_rects", interiors.rects)
+	root.set_meta("containers", containers)
 	return root
 
 
@@ -636,6 +638,11 @@ func _yard_props(r: Rect2) -> void:
 	if prs.randf() < 0.5:
 		var c := r.get_center()
 		_prop(P + ("Container_Green.gltf" if prs.randf() < 0.5 else "Container_Red.gltf"), Vector3(c.x + 1.5, 0.12, c.y + 1.5), prs.randf() * TAU, 0.45, true)
+		spot(Vector3(c.x + 1.5, 0.0, c.y + 1.5), "dumpster", "Dumpster")
+
+
+func spot(at: Vector3, kind: String, label: String) -> void:
+	containers.append([Vector3(at.x, 0.0, at.z), kind, label])
 
 
 ## Abandoned cars on the two car streets only.
@@ -668,6 +675,9 @@ func _cars(n: int) -> void:
 			yaw += prs.randf_range(-1.2, 1.2)
 		placed.append(pos)
 		_prop(files[prs.randi_range(0, 2)], Vector3(pos.x, 0.0, pos.y), yaw, 1.0, true, 160.0)
+		var fwd := Vector3(sin(yaw), 0.0, cos(yaw))
+		spot(Vector3(pos.x, 0.0, pos.y) + fwd * 0.6, "car", "Car")
+		spot(Vector3(pos.x, 0.0, pos.y) - fwd * 2.1, "trunk", "Car boot")
 
 
 ## A dim lamp over a back door, now and then: the only light in most alleys.
@@ -840,8 +850,11 @@ func _alley_props(r: Rect2, wall) -> void:
 			var off := 0.62 if side < width / 2.0 else -0.62
 			var q := _alley_pt(r, long_x, a + 1.3, side + off - (0.45 if off > 0 else -0.45))
 			_prop(P + ("Container_Green.gltf" if prs.randf() < 0.5 else "Container_Red.gltf"), q, along_yaw, 0.45, true)
+			spot(q, "dumpster", "Dumpster")
 			step = 3.2
 		elif roll < 0.55:
+			if int(absf(p.x * 7.0 + p.z * 13.0)) % 4 == 0:  # one pile in four is worth a look (no extra random draws)
+				spot(p, "trash", "Trash bags")
 			for b in range(prs.randi_range(2, 5)):
 				var f := P + ("TrashBag_1.gltf" if prs.randf() < 0.55 else "TrashBag_2.gltf")
 				var jitter := Vector3(prs.randf_range(-0.3, 0.3), 0, prs.randf_range(-0.3, 0.3))

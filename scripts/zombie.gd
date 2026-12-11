@@ -61,6 +61,7 @@ var no_grab := 0.0
 var far := true
 var shown := false
 var walk_clip := "Walk"
+var loot: Array = []  # what it carried: falls out when it dies
 
 var body  # character.gd, while shown
 var hitbox: AnimatableBody3D

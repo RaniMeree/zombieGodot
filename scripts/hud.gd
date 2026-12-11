@@ -6,6 +6,10 @@ var stats: Label
 var dot: ColorRect
 var bars: Label
 var weapon: Label
+var prompt: Label
+var toasts: Label
+var notes: Array = []   # [text, time left]
+var seen_inv := {}
 
 
 func _ready() -> void:
@@ -30,6 +34,30 @@ func _ready() -> void:
 	weapon.position = Vector2(-420, -90)
 	weapon.size = Vector2(400, 70)
 	weapon.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	prompt = _label(Vector2.ZERO, 20)
+	prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	prompt.size = Vector2(600, 30)
+	toasts = _label(Vector2.ZERO, 18)
+	toasts.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	toasts.size = Vector2(420, 300)
+	if player:
+		seen_inv = player.inv.items.duplicate()
+		player.inv.changed.connect(_inv_changed)
+
+
+## Pickup notes: what came into (or left) the backpack. Skipped when many kinds
+## change at once.
+func _inv_changed() -> void:
+	var now: Dictionary = player.inv.items
+	var lines: Array = []
+	for id in now:
+		var d: int = now[id] - seen_inv.get(id, 0)
+		if d > 0:
+			lines.append("+%s %s" % [str(d) + " " if d > 1 else "", preload("res://scripts/items.gd").item_name(id)])
+	seen_inv = now.duplicate()
+	if lines.size() <= 6:
+		for l in lines:
+			notes.append([l, 3.0])
 
 
 func _label(at: Vector2, size: int) -> Label:
@@ -52,6 +80,8 @@ var frame := 0
 
 
 func _process(_dt: float) -> void:
+	if player == null:
+		return
 	frame += 1
 	if frame == 90 and "--shot" in OS.get_cmdline_user_args():
 		# Test hook: save what the player sees, then quit.
@@ -70,9 +100,26 @@ func _process(_dt: float) -> void:
 		if not player.alive:
 			bars.text = "YOU DIED.  Press Enter to try again"
 		weapon.text = player.weapons.hud_line()
+		prompt.position = Vector2(vp.x / 2.0 - 300.0, vp.y * 0.62)
+		prompt.text = ""
+		var lt := get_tree().get_first_node_in_group("loot")
+		var bp := get_tree().get_first_node_in_group("backpack")
+		if lt and player.alive and not (bp and bp.visible):
+			var s: Dictionary = lt.nearest(player.global_position)
+			if not s.is_empty():
+				prompt.text = "E   " + ("Search: " if s.items == null else "") + s.label + ("  (empty)" if s.items != null and s.items.is_empty() else "")
+		toasts.position = Vector2(vp.x - 440.0, 150.0)
+		var tl: Array = []
+		for n in notes.duplicate():
+			n[1] -= _dt
+			if n[1] <= 0.0:
+				notes.erase(n)
+			else:
+				tl.append(n[0])
+		toasts.text = "\n".join(tl)
 	if not stats.visible:
 		return
-	stats.text = "%d fps  (%.1f ms a frame)\ndraw calls %d   objects %d\nvideo mem %.0f MB   static mem %.0f MB\n%s\nWASD move, Shift run, Alt sneak, Space jump, right mouse aim, click attack, Q switch, R reload, F light, Esc mouse, F3 hide" % [
+	stats.text = "%d fps  (%.1f ms a frame)\ndraw calls %d   objects %d\nvideo mem %.0f MB   static mem %.0f MB\n%s\nWASD move, Shift run, Alt sneak, Space jump, right mouse aim, click attack, Q switch, R reload, E search, Tab backpack, F light, Esc mouse, F3 hide" % [
 		Engine.get_frames_per_second(),
 		1000.0 / maxf(1.0, Engine.get_frames_per_second()),
 		Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),

@@ -270,6 +270,10 @@ func _rough(c: Color, k := 0.08) -> Color:
 	return Color(c.r * f, c.g * f, c.b * f)
 
 
+func _spot(u: float, v: float, kind: String, label: String) -> void:
+	g.spot(_p(u, 0.0, v), kind, label)
+
+
 func _desk(u: float, v: float, yaw: float, col: Color, tipped := false) -> void:
 	var s := Vector3(1.6, 0.76, 0.8)
 	if tipped:
@@ -439,11 +443,15 @@ func _police_lobby() -> void:
 func _police_offices() -> void:
 	var wood := Color(0.27, 0.2, 0.13)
 	_desk(4.0, 4.0, 0.0, wood)
+	_spot(4.0, 4.0, "office", "Desk")
 	_chair(4.0, 5.0, PI + 0.3)
 	_cabinet(0.75, 8.0, PI / 2.0)
 	_cabinet(0.75, 9.0, PI / 2.0)
+	_spot(0.75, 8.5, "office", "Filing cabinets")
 	_cabinet(1.5, 10.6, 0.3, true)
 	_desk(12.0, 4.6, 0.35, wood)
+	_spot(12.0, 4.6, "office", "Desk")
+	_spot(15.25, 2.5, "office", "Filing cabinets")
 	_chair(11.0, 6.4, 0.0, true)
 	_cabinet(15.25, 2.0, -PI / 2.0)
 	_cabinet(15.25, 3.0, -PI / 2.0, false)
@@ -521,10 +529,12 @@ func _police_squad() -> void:
 				_chair(u + 1.0, v + 1.2, 2.5, true)
 			else:
 				_desk(u, v, irng.randf_range(-0.15, 0.15), wood)
+				_spot(u, v, "office", "Desk")
 				_chair(u + irng.randf_range(-0.4, 0.4), v + 0.9, PI + irng.randf_range(-0.6, 0.6), irng.randf() < 0.3)
 	_lb(st_x, 15.12, 1.0, 18.0, 0.04, 1.2, 4.0, Color(0.72, 0.73, 0.7))   # whiteboard
 	for k in range(6):  # lockers along the armoury wall
 		_lb(st_x, 35.35, 0.15, 16.0 + k * 0.62, 0.5, 1.9, 0.58, _rough(Color(0.26, 0.3, 0.33)), true)
+		_spot(35.6, 16.29 + k * 0.62, "police", "Locker")
 	_prop(P + "Couch.gltf", 33.0, 28.6, PI, 1.0, true)
 	_desk(29.2, 29.3, 0.0, wood, true)   # shoved against the back wall by the door
 	_prop(P + "TrashBag_1.gltf", 17.0, 28.8, 0.4)
@@ -539,6 +549,7 @@ func _police_armoury() -> void:
 	for k in range(4):  # empty gun racks on the far wall
 		var v := 16.5 + k * 3.2
 		_lb(st_x, 47.3, 0.7, v, 0.05, 1.6, 2.6, dark, true)
+		_spot(47.0, v + 1.3, "gunrack", "Gun rack")
 		for y in [1.0, 1.7]:
 			_lb(st_x, 46.95, y, v, 0.35, 0.04, 2.6, dark)
 	_lb(st_x, 39.0, 0.15, 20.5, 3.0, 0.85, 1.2, Color(0.3, 0.31, 0.3), true)   # metal table
@@ -546,6 +557,7 @@ func _police_armoury() -> void:
 		_lob(st_x, irng.randf_range(37.0, 46.0), 0.3, irng.randf_range(17.0, 29.0), Vector3(0.5, 0.3, 0.3), irng.randf() * TAU, Color(0.22, 0.25, 0.16))
 	for k in range(5):  # lockers by the corridor wall
 		_lb(st_x, 36.6 + k * 0.62, 0.15, 15.3, 0.58, 1.9, 0.5, _rough(Color(0.24, 0.27, 0.3)), true)
+		_spot(36.89 + k * 0.62, 15.55, "police", "Locker")
 	_blood(42.0, 25.0)
 
 
@@ -597,9 +609,11 @@ func flat(parent: Node3D, hr: Rect2, h: float, front_min_z: bool, ext: SurfaceTo
 		_lb(st_x, 1.35, 0.65, 0.4, 0.9, 0.55, 0.12, Color(0.06, 0.06, 0.07))
 	var cu := W - 0.85
 	_lb(st_x, cu, 0.15, 1.5, 0.6, 0.85, dm - 2.4, Color(0.42, 0.4, 0.36), true)         # kitchen counter
+	_spot(cu + 0.3, 1.5 + (dm - 2.4) / 2.0, "kitchen", "Kitchen cupboards")
 	_lb(st_x, cu - 0.02, 1.0, 1.48, 0.64, 0.04, dm - 2.36, Color(0.3, 0.3, 0.3))
 	_lb(st_x, W - 0.6, 1.6, 1.5, 0.35, 0.7, dm - 2.4, Color(0.45, 0.42, 0.38))         # wall cupboards
 	_lb(st_x, cu - 0.1, 0.15, dm - 0.85, 0.7, 1.8, 0.7, Color(0.6, 0.6, 0.58), true)    # fridge
+	_spot(cu + 0.25, dm - 0.5, "fridge", "Fridge")
 	_lob(st_x, W * 0.5, 0.15 + 0.375, dm * 0.6, Vector3(1.2, 0.75, 0.8), irng.randf_range(-0.3, 0.3), Color(0.3, 0.21, 0.14), true)
 	_chair(W * 0.5 - 0.3, dm * 0.6 + 0.7, PI)
 	_chair(W * 0.5 + 0.5, dm * 0.6 - 0.8, 0.3, true)
@@ -613,12 +627,15 @@ func flat(parent: Node3D, hr: Rect2, h: float, front_min_z: bool, ext: SurfaceTo
 	_lb(st_x, 0.42, 0.5, bv + 0.02, 1.56, 0.2, 1.96, Color(0.55, 0.53, 0.47))          # mattress
 	_lob(st_x, 1.3, 0.73, bv + 0.9, Vector3(1.4, 0.06, 1.2), irng.randf_range(-0.4, 0.4), [Color(0.3, 0.12, 0.1), Color(0.2, 0.25, 0.35), Color(0.35, 0.33, 0.2)][k % 3])
 	_lb(st_x, wb - 0.7, 0.15, dm + 0.5, 0.6, 2.0, 1.2, Color(0.28, 0.2, 0.13), true)    # wardrobe
+	_spot(wb - 0.4, dm + 1.1, "wardrobe", "Wardrobe")
+	_spot(0.6, dm + 0.9, "wardrobe", "Chest of drawers")
 	_lob(st_x, 0.6, 0.15 + 0.25, dm + 0.9, Vector3(1.0, 0.8, 0.5), 0.2, Color(0.3, 0.22, 0.14), true, PI / 2.0)  # chest of drawers, knocked over
 	_clothes(0.4, dm + 0.3, wb - 0.3, D - 0.3, 6)
 	# Bathroom.
 	_lb(st_x, W - 0.95, 0.15, D - 1.95, 0.75, 0.55, 1.7, Color(0.7, 0.7, 0.68), true)  # bath
 	_lb(st_x, wb + 0.3, 0.15, D - 0.75, 0.4, 0.45, 0.55, Color(0.72, 0.72, 0.7), true)  # toilet
 	_lb(st_x, wb + 0.25, 0.15, dm + 1.4, 0.45, 0.85, 0.5, Color(0.7, 0.7, 0.68), true)  # basin
+	_spot(wb + 0.47, dm + 1.65, "medcab", "Bathroom cabinet")
 	if k != 2:
 		_blood(wb + 0.9, dm + 1.0)
 	if k == 1:
