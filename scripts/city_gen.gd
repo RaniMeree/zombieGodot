@@ -32,6 +32,7 @@ var dead_ends: Array = []  # Rect2 of the dead-end alleys only
 var count := 0
 var quarters: Array = []
 var yards: Array = []
+var interiors  # interiors.gd: the walk-in police station and flats
 
 
 func build(seed_val: int = 1928) -> Node3D:
@@ -39,6 +40,10 @@ func build(seed_val: int = 1928) -> Node3D:
 	root = Node3D.new()
 	root.name = "City"
 	_materials()
+	props = Node3D.new()
+	props.name = "Props"
+	root.add_child(props)
+	interiors = preload("res://scripts/interiors.gd").new(self)
 	_ground()
 	_quarters()
 	_outer_ring()
@@ -48,6 +53,9 @@ func build(seed_val: int = 1928) -> Node3D:
 	root.set_meta("dead_ends", dead_ends)
 	root.set_meta("yards", yards)
 	root.set_meta("buildings", count)
+	root.set_meta("spawns", interiors.spawns)
+	root.set_meta("interior_views", interiors.views)
+	root.set_meta("interior_rects", interiors.rects)
 	return root
 
 
@@ -366,7 +374,7 @@ func _houses(node: Node3D, r: Rect2) -> void:
 				hr = Rect2(r.position.x + d0, r.position.y + t, d1 - d0, f)
 			var roll := rng.randf()
 			var floors := 2 if roll < 0.15 else (3 if roll < 0.55 else (4 if roll < 0.85 else 5))
-			_house(st, body, hr, _floors_h(floors), _grey(), c)
+			_house(st, body, hr, _floors_h(floors), _grey(), c, _flat_front(hr))
 			t += f
 	var mi := MeshInstance3D.new()
 	mi.mesh = st.commit()
@@ -375,7 +383,25 @@ func _houses(node: Node3D, r: Rect2) -> void:
 	node.add_child(body)
 
 
-func _house(st: SurfaceTool, body: StaticBody3D, r: Rect2, h: float, col: Color, c: Vector3) -> void:
+## Three houses on the avenue, west of the crossroads, get a walk-in flat on
+## the ground floor: +1 front door on the min-z side, -1 on the max-z side.
+func _flat_front(hr: Rect2) -> int:
+	if interiors.flats >= 3 or hr.position.x > -40.0 or hr.size.x < 6.0 or hr.size.x > 12.0 or hr.size.y < 7.0 or hr.size.y > 14.0:
+		return 0
+	var f := 0
+	if absf(hr.position.y - (AVENUE_W / 2.0 + 3.0)) < 0.05:
+		f = 1
+	elif absf(hr.end.y + AVENUE_W / 2.0 + 3.0) < 0.05:
+		f = -1
+	if f == 0:
+		return 0
+	for r in interiors.rects:
+		if (r as Rect2).get_center().distance_to(hr.get_center()) < 25.0:
+			return 0
+	return f
+
+
+func _house(st: SurfaceTool, body: StaticBody3D, r: Rect2, h: float, col: Color, c: Vector3, flat := 0) -> void:
 	count += 1
 	var p0 := Vector3(r.position.x - c.x, 0, r.position.y - c.z)
 	var hsh := fposmod(sin(r.position.x * 12.9898 + r.position.y * 78.233) * 43758.5453, 1.0)
@@ -385,6 +411,10 @@ func _house(st: SurfaceTool, body: StaticBody3D, r: Rect2, h: float, col: Color,
 	var wall := Color(col.r * tint.r, col.g * tint.g, col.b * tint.b)
 	if ti == 2:
 		wall = Color(col.r * 1.15, col.g * 0.82, col.b * 0.72)
+	if flat != 0:
+		interiors.flat(root, r, h, flat > 0, st, c, _code(wall, ti, true), _code(wall.darkened(0.35), ti, false))
+		_box(st, p0 + Vector3(-0.1, h, -0.1), Vector3(r.size.x + 0.2, 0.5 + fposmod(hsh * 3.7, 1.0) * 0.6, r.size.y + 0.2), _code(wall.darkened(0.15), 1, false), c)
+		return
 	_box(st, p0, Vector3(r.size.x, h, r.size.y), _code(wall, ti, true), c)
 	var shop := fposmod(hsh * 7.31, 1.0) < 0.25
 	var band := _code(col.darkened(0.25), 7, false) if shop else _code(wall.darkened(0.35), ti, false)
@@ -407,8 +437,8 @@ func _house(st: SurfaceTool, body: StaticBody3D, r: Rect2, h: float, col: Color,
 func _police(blk: Node3D, plot: Rect2) -> void:
 	# Corner plot on the avenue: a 12 m plaza in front, a big 4-floor station.
 	_slab(blk, Rect2(plot.position.x, plot.position.y, plot.size.x, 12.0), 0.18, Color(0.42, 0.41, 0.39), "PolicePlaza")
-	var st := _building(blk, Rect2(plot.position.x + 2.0, plot.position.y + 12.0, 48.0, 30.0), _floors_h(4), Color(0.27, 0.30, 0.36), "PoliceStation")
-	st.set_meta("kind", "police")
+	# Walk-in ground floor (interiors.gd), solid floors with windows above.
+	interiors.police(blk, Rect2(plot.position.x + 2.0, plot.position.y + 12.0, 48.0, 30.0), _floors_h(4), Color(0.27, 0.30, 0.36))
 	# Sign over the entrance (front faces the avenue, -z), door, blue lamps.
 	var front_z := plot.position.y + 12.0
 	var cx := plot.position.x + 26.0
@@ -429,16 +459,6 @@ func _police(blk: Node3D, plot: Rect2) -> void:
 	lab.rotation.y = PI
 	lab.position = Vector3(cx, 5.0, front_z - 0.4)
 	blk.add_child(lab)
-	var door := MeshInstance3D.new()
-	var db := BoxMesh.new()
-	db.size = Vector3(3.6, 3.0, 0.2)
-	door.mesh = db
-	var dm := StandardMaterial3D.new()
-	dm.albedo_color = Color(0.04, 0.045, 0.05)
-	dm.roughness = 0.15
-	door.material_override = dm
-	door.position = Vector3(cx, 1.5, front_z - 0.12)
-	blk.add_child(door)
 	for sx in [-3.0, 3.0]:
 		var lamp := MeshInstance3D.new()
 		var lb := BoxMesh.new()
@@ -493,9 +513,6 @@ const V := "res://assets/vehicles/"
 
 
 func _dress() -> void:
-	props = Node3D.new()
-	props.name = "Props"
-	root.add_child(props)
 	for q in quarters:
 		_street_edges(q)
 	for k in range(alleys.size()):
@@ -668,6 +685,8 @@ func _wall_lamp(p: Vector3, out: Vector3) -> void:
 	box.position = p
 	box.visibility_range_end = 90.0
 	props.add_child(box)
+	if interiors.near(Vector2(p.x, p.z), 8.0):
+		return
 	var light := OmniLight3D.new()
 	light.position = p + out * 0.5 - Vector3(0, 0.2, 0)
 	light.light_color = Color(1.0, 0.62, 0.32)
@@ -769,6 +788,8 @@ func _lamp(p: Vector2, nrm: Vector2) -> void:
 	n.add_child(body)
 	if prs.randf() >= 0.25:
 		return
+	if interiors.near(p, 14.0):
+		return  # no shadows on these lights: keep them away from the walk-in rooms
 	lit += 1
 	var head := base + Basis(Vector3.UP, yaw) * Vector3(0, 6.25, 2.5)
 	var light := OmniLight3D.new()

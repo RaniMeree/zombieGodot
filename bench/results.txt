@@ -128,3 +128,43 @@ Frames slower than 60 fps: 147 (2.1%)
 Average draw calls 181, objects drawn 181
 Video memory 109 MB, static memory 92 MB
 
+=== 2026-12-11T21:53:39 ===
+GPU: Intel(R) UHD Graphics (3.3.0 - Build 32.0.101.7088)
+Resolution: 1920x1080, vsync off, occlusion culling ON, options --bench
+City baked in 720 ms; first frame 2983 ms after engine start
+Frames 5989 over 77.4 s
+Average fps 77.4; median frame 12.39 ms; 1% worst frames 31.73 ms (32 fps); slowest 76.7 ms
+Frames slower than 60 fps: 353 (5.9%)
+Average draw calls 190, objects drawn 190
+Video memory 109 MB, static memory 93 MB
+
+=== 2026-12-11T21:55:18 ===
+GPU: Intel(R) UHD Graphics (3.3.0 - Build 32.0.101.7088)
+Resolution: 1920x1080, vsync off, occlusion culling ON, options --bench
+City baked in 653 ms; first frame 3445 ms after engine start
+Frames 6348 over 77.3 s
+Average fps 82.1; median frame 11.90 ms; 1% worst frames 27.05 ms (37 fps); slowest 49.8 ms
+Frames slower than 60 fps: 220 (3.5%)
+Average draw calls 188, objects drawn 188
+Video memory 109 MB, static memory 93 MB
+
+=== 2026-12-11T21:56:46 ===
+GPU: Intel(R) UHD Graphics (3.3.0 - Build 32.0.101.7088)
+Resolution: 1920x1080, vsync off, occlusion culling ON, options --bench --no-lamps
+City baked in 626 ms; first frame 2137 ms after engine start
+Frames 6927 over 77.3 s
+Average fps 89.6; median frame 11.02 ms; 1% worst frames 21.17 ms (47 fps); slowest 40.3 ms
+Frames slower than 60 fps: 113 (1.6%)
+Average draw calls 186, objects drawn 186
+Video memory 109 MB, static memory 92 MB
+
+=== 2026-12-11T21:58:30 ===
+GPU: Intel(R) UHD Graphics (3.3.0 - Build 32.0.101.7088)
+Resolution: 1920x1080, vsync off, occlusion culling ON, options --bench
+City baked in 667 ms; first frame 2246 ms after engine start
+Frames 6675 over 77.3 s
+Average fps 86.4; median frame 11.11 ms; 1% worst frames 24.15 ms (41 fps); slowest 39.1 ms
+Frames slower than 60 fps: 149 (2.2%)
+Average draw calls 186, objects drawn 186
+Video memory 109 MB, static memory 93 MB
+

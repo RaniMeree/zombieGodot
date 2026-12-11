@@ -93,6 +93,7 @@ func _make_views() -> void:
 		n += 1
 		if n >= 4:
 			break
+	views.append_array(city.get_meta("interior_views", []))
 
 
 func _pos(s: int, a: float) -> Vector3:

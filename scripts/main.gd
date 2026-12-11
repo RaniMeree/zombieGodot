@@ -32,6 +32,12 @@ func _ready() -> void:
 		var player := preload("res://scripts/player.gd").new()
 		player.position = Vector3(-120.0, 0.5, 0.0)
 		player.yaw = -PI / 2.0
+		for a in args:
+			# --at=police, --at=flat (or flat1..flat3): start at a walk-in building.
+			if a.begins_with("--at=") and city.get_meta("spawns", {}).has(a.substr(5)):
+				var sp: Array = city.get_meta("spawns")[a.substr(5)]
+				player.position = sp[0]
+				player.yaw = sp[1]
 		add_child(player)
 		var hud := preload("res://scripts/hud.gd").new()
 		hud.player = player

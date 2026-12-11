@@ -1,10 +1,11 @@
-﻿extends Node3D
+extends Node3D
 ## Rain round the active camera: thin falling streaks in a 36 m box that
 ## follows the camera, so it costs the same anywhere in the city.
 
 const AREA := 36.0
 
 var drops: CPUParticles3D
+var indoor: Array = []  # Rect2 (x, z) of the walk-in interiors: no rain falls there
 
 
 func _ready() -> void:
@@ -32,6 +33,9 @@ func _ready() -> void:
 	drops.mesh = q
 	drops.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(drops)
+	var city = get_parent().get("city")
+	if city:
+		indoor = city.get_meta("interior_rects", [])
 
 
 func _process(_dt: float) -> void:
@@ -39,3 +43,8 @@ func _process(_dt: float) -> void:
 	if cam:
 		var p := cam.global_position
 		drops.global_position = Vector3(p.x, p.y + 9.0, p.z)
+		var inside := false
+		for r in indoor:
+			if (r as Rect2).has_point(Vector2(p.x, p.z)):
+				inside = true
+		drops.visible = not inside
