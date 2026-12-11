@@ -9,7 +9,7 @@ const FLOOR_H := 3.2
 const GROUND_H := 4.0
 
 # The only car streets: the avenue (along x at z 0) and the cross street (along z at x 0).
-const AVENUE_W := 20.0
+const AVENUE_W := 13.0  # a small-town main street, not a boulevard
 const CROSS_X := 0.0
 const CROSS_W := 12.0
 const RING_IN := Vector2(146.0, 116.0)  # inner edge of the outer ring of buildings
@@ -294,7 +294,7 @@ func _quarters() -> void:
 	for lf in leaves:
 		var r: Rect2 = lf[0]
 		if lf in towers:
-			var t := _building(lf[1], r, _floors_h(rng.randi_range(12, 16)), _grey().darkened(0.1), "Tower")
+			var t := _building(lf[1], r, _floors_h(rng.randi_range(5, 7)), _grey().darkened(0.1), "Tower")
 			t.set_meta("kind", "tower")
 		elif lf[2] >= 2 and rng.randf() < 0.12 and r.get_area() < 320.0:
 			yards.append(r)
@@ -365,7 +365,7 @@ func _houses(node: Node3D, r: Rect2) -> void:
 			else:
 				hr = Rect2(r.position.x + d0, r.position.y + t, d1 - d0, f)
 			var roll := rng.randf()
-			var floors := 2 if roll < 0.3 else (3 if roll < 0.75 else 4)
+			var floors := 2 if roll < 0.15 else (3 if roll < 0.55 else (4 if roll < 0.85 else 5))
 			_house(st, body, hr, _floors_h(floors), _grey(), c)
 			t += f
 	var mi := MeshInstance3D.new()
@@ -504,7 +504,7 @@ func _dress() -> void:
 		_alley_props(r, dead_walls[di] if di >= 0 else null)
 	for y in yards:
 		_yard_props(y)
-	_cars(24)
+	_cars(18)
 	_plaza()
 	root.set_meta("lamps", lamps)
 	root.set_meta("lit_lamps", lit)
@@ -533,6 +533,17 @@ func _street_edges(br: Rect2) -> void:
 		while t < length - 6.0:
 			_lamp(start + along * t - nrm * 0.6, nrm)
 			t += 22.0
+		# Shop fronts on the building faces (3 m in from the kerb): awning and sign.
+		t = prs.randf_range(4.0, 10.0)
+		while t < length - 5.0:
+			var face := start + along * t - nrm * 3.0
+			var free := true
+			for a in alleys:
+				if (a as Rect2).grow(2.2).has_point(face - nrm * 0.5):
+					free = false
+			if free:
+				_shop(face, along, nrm)
+			t += prs.randf_range(11.0, 20.0)
 		t = prs.randf_range(14.0, 30.0)
 		while t < length - 4.0:
 			var p := start + along * t
@@ -550,6 +561,50 @@ func _street_edges(br: Rect2) -> void:
 
 
 ## Open yards between the houses: whatever people dumped there.
+const SHOPS := ["PHARMACY", "BAKERY", "LAUNDRY", "HARDWARE", "DINER", "BOOKS", "PAWN SHOP", "BAR", "GROCERY",
+	"GUN SHOP", "CLINIC", "TAILOR", "CAFE", "BARBER", "LIQUOR", "PHOTO", "FLOWERS", "SHOES", "VIDEO RENTAL", "DELI"]
+
+
+## A small shop front: a faded awning over the door and a sign board above it.
+func _shop(face: Vector2, along: Vector2, nrm: Vector2) -> void:
+	var yaw := atan2(nrm.x, nrm.y)
+	var basis := Basis(Vector3.UP, yaw)  # local +z points out to the street
+	var base := Vector3(face.x, 0, face.y)
+	var cols := [Color(0.35, 0.08, 0.07), Color(0.1, 0.22, 0.14), Color(0.1, 0.14, 0.3), Color(0.32, 0.26, 0.1), Color(0.2, 0.2, 0.2)]
+	var awn := MeshInstance3D.new()
+	var am := BoxMesh.new()
+	am.size = Vector3(4.2, 0.12, 1.3)
+	awn.mesh = am
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = cols[prs.randi_range(0, cols.size() - 1)]
+	mat.roughness = 0.9
+	awn.material_override = mat
+	awn.transform = Transform3D(basis * Basis(Vector3.RIGHT, 0.35), base + basis * Vector3(0, 3.05, 0.65))
+	awn.visibility_range_end = 80.0
+	props.add_child(awn)
+	var board := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(3.6, 0.75, 0.12)
+	board.mesh = bm
+	var bmat := StandardMaterial3D.new()
+	bmat.albedo_color = Color(0.06, 0.06, 0.07)
+	board.material_override = bmat
+	board.transform = Transform3D(basis, base + basis * Vector3(0, 4.25, 0.1))
+	board.visibility_range_end = 80.0
+	props.add_child(board)
+	var lab := Label3D.new()
+	lab.text = SHOPS[prs.randi_range(0, SHOPS.size() - 1)]
+	lab.font_size = 96
+	lab.pixel_size = 0.005
+	lab.outline_size = 0
+	var neon := prs.randf() < 0.2
+	lab.modulate = Color(2.2, 0.5, 0.35) if neon else Color(0.72, 0.7, 0.62)
+	lab.shaded = not neon
+	lab.transform = Transform3D(basis, base + basis * Vector3(0, 4.25, 0.18))
+	lab.visibility_range_end = 70.0
+	props.add_child(lab)
+
+
 func _yard_props(r: Rect2) -> void:
 	var inner := r.grow(-1.2)
 	if inner.size.x < 2.0 or inner.size.y < 2.0:
@@ -576,7 +631,7 @@ func _cars(n: int) -> void:
 		var pos: Vector2
 		var yaw: float
 		if prs.randf() < 0.65:
-			pos = Vector2(prs.randf_range(-RING_IN.x + 6.0, RING_IN.x - 6.0), (4.5 if prs.randf() < 0.5 else -4.5) + prs.randf_range(-1.0, 1.0))
+			pos = Vector2(prs.randf_range(-RING_IN.x + 6.0, RING_IN.x - 6.0), (3.2 if prs.randf() < 0.5 else -3.2) + prs.randf_range(-0.6, 0.6))
 			yaw = PI / 2.0
 		else:
 			pos = Vector2(CROSS_X + (2.8 if prs.randf() < 0.5 else -2.8), prs.randf_range(-RING_IN.y + 6.0, RING_IN.y - 6.0))

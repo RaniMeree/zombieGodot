@@ -118,3 +118,13 @@ Frames slower than 60 fps: 114 (1.5%)
 Average draw calls 193, objects drawn 193
 Video memory 106 MB, static memory 86 MB
 
+=== 2026-12-11T21:34:42 ===
+GPU: Intel(R) UHD Graphics (3.3.0 - Build 32.0.101.7088)
+Resolution: 1920x1080, vsync off, occlusion culling ON, options --bench
+City baked in 504 ms; first frame 2718 ms after engine start
+Frames 7140 over 77.4 s
+Average fps 92.3; median frame 10.22 ms; 1% worst frames 25.31 ms (40 fps); slowest 129.0 ms
+Frames slower than 60 fps: 147 (2.1%)
+Average draw calls 181, objects drawn 181
+Video memory 109 MB, static memory 92 MB
+
