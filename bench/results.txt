@@ -18,3 +18,103 @@ Frames slower than 60 fps: 12 (0.1%)
 Average draw calls 61, objects drawn 61
 Video memory 23 MB, static memory 40 MB
 
+=== 2026-12-11T21:15:07 ===
+GPU: Intel(R) UHD Graphics (3.3.0 - Build 32.0.101.7088)
+Resolution: 1920x1080, vsync off, occlusion culling ON
+City baked in 430 ms; first frame 1831 ms after engine start
+Frames 8993 over 95.3 s
+Average fps 94.4; median frame 10.00 ms; 1% worst frames 26.08 ms (38 fps); slowest 139.8 ms
+Frames slower than 60 fps: 208 (2.3%)
+Average draw calls 122, objects drawn 122
+Video memory 104 MB, static memory 54 MB
+
+=== 2026-12-11T21:16:03 ===
+GPU: Intel(R) UHD Graphics (3.3.0 - Build 32.0.101.7088)
+Resolution: 1920x1080, vsync off, occlusion culling ON, options --bench --short
+City baked in 399 ms; first frame 2337 ms after engine start
+Frames 3040 over 30.6 s
+Average fps 99.4; median frame 9.52 ms; 1% worst frames 18.22 ms (55 fps); slowest 35.2 ms
+Frames slower than 60 fps: 42 (1.4%)
+Average draw calls 121, objects drawn 121
+Video memory 104 MB, static memory 54 MB
+
+=== 2026-12-11T21:16:47 ===
+GPU: Intel(R) UHD Graphics (3.3.0 - Build 32.0.101.7088)
+Resolution: 1920x1080, vsync off, occlusion culling ON, options --bench --short --no-shadow
+City baked in 470 ms; first frame 2211 ms after engine start
+Frames 2974 over 30.6 s
+Average fps 97.2; median frame 9.53 ms; 1% worst frames 22.08 ms (45 fps); slowest 138.5 ms
+Frames slower than 60 fps: 50 (1.7%)
+Average draw calls 101, objects drawn 101
+Video memory 104 MB, static memory 54 MB
+
+=== 2026-12-11T21:17:25 ===
+GPU: Intel(R) UHD Graphics (3.3.0 - Build 32.0.101.7088)
+Resolution: 1920x1080, vsync off, occlusion culling ON, options --bench --short --no-rain
+City baked in 413 ms; first frame 2069 ms after engine start
+Frames 3058 over 30.6 s
+Average fps 99.9; median frame 9.52 ms; 1% worst frames 26.61 ms (38 fps); slowest 37.6 ms
+Frames slower than 60 fps: 78 (2.6%)
+Average draw calls 116, objects drawn 116
+Video memory 104 MB, static memory 54 MB
+
+=== 2026-12-11T21:18:04 ===
+GPU: Intel(R) UHD Graphics (3.3.0 - Build 32.0.101.7088)
+Resolution: 1920x1080, vsync off, occlusion culling ON, options --bench --short --no-lamps
+City baked in 443 ms; first frame 2077 ms after engine start
+Frames 3021 over 30.6 s
+Average fps 98.7; median frame 9.72 ms; 1% worst frames 18.20 ms (55 fps); slowest 32.9 ms
+Frames slower than 60 fps: 52 (1.7%)
+Average draw calls 116, objects drawn 116
+Video memory 104 MB, static memory 54 MB
+
+=== 2026-12-11T21:18:42 ===
+GPU: Intel(R) UHD Graphics (3.3.0 - Build 32.0.101.7088)
+Resolution: 1920x1080, vsync off, occlusion culling ON, options --bench --short --no-shadow --no-rain --no-lamps
+City baked in 430 ms; first frame 1994 ms after engine start
+Frames 3213 over 30.6 s
+Average fps 105.0; median frame 9.09 ms; 1% worst frames 19.51 ms (51 fps); slowest 143.2 ms
+Frames slower than 60 fps: 44 (1.4%)
+Average draw calls 100, objects drawn 100
+Video memory 104 MB, static memory 54 MB
+
+=== 2026-12-11T21:19:43 ===
+GPU: Intel(R) UHD Graphics (3.3.0 - Build 32.0.101.7088)
+Resolution: 1920x1080, vsync off, occlusion culling ON, options --bench --short --no-glow
+City baked in 402 ms; first frame 2441 ms after engine start
+Frames 3559 over 30.6 s
+Average fps 116.3; median frame 8.33 ms; 1% worst frames 16.33 ms (61 fps); slowest 140.7 ms
+Frames slower than 60 fps: 22 (0.6%)
+Average draw calls 116, objects drawn 116
+Video memory 86 MB, static memory 54 MB
+
+=== 2026-12-11T21:20:21 ===
+GPU: Intel(R) UHD Graphics (3.3.0 - Build 32.0.101.7088)
+Resolution: 1920x1080, vsync off, occlusion culling ON, options --bench --short --scale=0.75
+City baked in 421 ms; first frame 1836 ms after engine start
+Frames 3378 over 30.6 s
+Average fps 110.4; median frame 8.33 ms; 1% worst frames 16.67 ms (60 fps); slowest 49.0 ms
+Frames slower than 60 fps: 23 (0.7%)
+Average draw calls 113, objects drawn 113
+Video memory 96 MB, static memory 54 MB
+
+=== 2026-12-11T21:21:01 ===
+GPU: Intel(R) UHD Graphics (3.3.0 - Build 32.0.101.7088)
+Resolution: 1920x1080, vsync off, occlusion culling ON, options --bench --short --day
+City baked in 430 ms; first frame 1957 ms after engine start
+Frames 3744 over 30.6 s
+Average fps 122.4; median frame 7.90 ms; 1% worst frames 16.23 ms (62 fps); slowest 37.0 ms
+Frames slower than 60 fps: 25 (0.7%)
+Average draw calls 114, objects drawn 114
+Video memory 85 MB, static memory 53 MB
+
+=== 2026-12-11T21:30:18 ===
+GPU: Intel(R) UHD Graphics (3.3.0 - Build 32.0.101.7088)
+Resolution: 1920x1080, vsync off, occlusion culling ON, options --bench
+City baked in 498 ms; first frame 2020 ms after engine start
+Frames 7384 over 77.3 s
+Average fps 95.5; median frame 10.00 ms; 1% worst frames 20.57 ms (49 fps); slowest 38.1 ms
+Frames slower than 60 fps: 114 (1.5%)
+Average draw calls 193, objects drawn 193
+Video memory 106 MB, static memory 86 MB
+

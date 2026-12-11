@@ -14,6 +14,7 @@ var pitch := -0.12
 var aiming := false
 var settle := 0.3  # seconds to ignore mouse motion after capture (the warp jumps)
 
+var torch: SpotLight3D
 var model: Node3D
 var cam_yaw: Node3D
 var cam_pitch: Node3D
@@ -72,12 +73,31 @@ func _ready() -> void:
 	cam.far = 500.0
 	arm.add_child(cam)
 	cam.current = true
+	# Flashlight held at the chest, pointing where you look; F toggles it.
+	torch = make_torch()
+	torch.position = Vector3(0.25, -0.2, -0.35)
+	cam_pitch.add_child(torch)
 	model.rotation.y = yaw
 	if not "--shot" in OS.get_cmdline_user_args():
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
+static func make_torch() -> SpotLight3D:
+	var s := SpotLight3D.new()
+	s.light_color = Color(1.0, 0.95, 0.85)
+	s.light_energy = 5.0
+	s.spot_range = 30.0
+	s.spot_angle = 24.0
+	s.spot_angle_attenuation = 1.4
+	s.spot_attenuation = 1.1
+	s.shadow_enabled = true
+	s.shadow_bias = 0.05
+	return s
+
+
 func _unhandled_input(e: InputEvent) -> void:
+	if e.is_action_pressed("flashlight"):
+		torch.visible = not torch.visible
 	if e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and settle <= 0.0:
 		yaw -= e.relative.x * SENS
 		pitch = clampf(pitch - e.relative.y * SENS, -1.2, 0.9)

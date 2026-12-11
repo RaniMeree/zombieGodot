@@ -39,24 +39,35 @@ func _ready() -> void:
 
 
 func _environment() -> void:
+	# Night, overcast, raining: near-black sky, cold dim moonlight, dark fog.
+	var day := "--day" in OS.get_cmdline_user_args()
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color(0.42, 0.44, 0.47)
+	env.background_color = Color(0.42, 0.44, 0.47) if day else Color(0.025, 0.03, 0.04)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.55, 0.57, 0.6)
-	env.ambient_light_energy = 0.7
+	env.ambient_light_color = Color(0.55, 0.57, 0.6) if day else Color(0.38, 0.42, 0.52)
+	env.ambient_light_energy = 0.7 if day else 0.16
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.tonemap_exposure = 1.0 if day else 1.25
+	env.glow_enabled = not day and not "--no-glow" in OS.get_cmdline_user_args()
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--scale="):
+			get_viewport().scaling_3d_scale = float(a.substr(8))
+	env.glow_intensity = 0.6
+	env.glow_bloom = 0.05
 	env.fog_enabled = true
-	env.fog_light_color = Color(0.42, 0.44, 0.47)
-	env.fog_density = 0.008
+	env.fog_light_color = Color(0.42, 0.44, 0.47) if day else Color(0.03, 0.035, 0.045)
+	env.fog_density = 0.008 if day else 0.03
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-50.0, -35.0, 0.0)
-	sun.light_energy = 0.55
-	sun.light_color = Color(0.85, 0.88, 0.95)
+	sun.light_energy = 0.55 if day else 0.07
+	sun.light_color = Color(0.85, 0.88, 0.95) if day else Color(0.6, 0.7, 1.0)
 	add_child(sun)
+	if not day:
+		add_child(preload("res://scripts/rain.gd").new())
 
 
 func _key(action: String, keys: Array) -> void:
@@ -76,6 +87,7 @@ func _setup_input() -> void:
 	_key("move_right", [KEY_D, KEY_RIGHT])
 	_key("sprint", [KEY_SHIFT])
 	_key("toggle_stats", [KEY_F3])
+	_key("flashlight", [KEY_F])
 	if not InputMap.has_action("aim"):
 		InputMap.add_action("aim")
 		var m := InputEventMouseButton.new()

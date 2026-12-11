@@ -6,7 +6,12 @@ extends SceneTree
 
 func _init() -> void:
 	var t0 := Time.get_ticks_msec()
-	var city: Node3D = load("res://scripts/city_gen.gd").new().build()
+	var gen: GDScript = load("res://scripts/city_gen.gd")
+	if gen == null or not gen.can_instantiate():
+		print("city_gen.gd failed to load")
+		quit(1)
+		return
+	var city: Node3D = gen.new().build()
 	_own(city, city)
 	var ps := PackedScene.new()
 	var err := ps.pack(city)
