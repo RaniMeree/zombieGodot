@@ -41,6 +41,8 @@ func _ready() -> void:
 		add_child(player)
 		var hud := preload("res://scripts/hud.gd").new()
 		hud.player = player
+		if "--pose" in args:
+			add_child(preload("res://scripts/pose_test.gd").new())
 		add_child(hud)
 
 
@@ -94,6 +96,15 @@ func _setup_input() -> void:
 	_key("sprint", [KEY_SHIFT])
 	_key("toggle_stats", [KEY_F3])
 	_key("flashlight", [KEY_F])
+	_key("switch_weapon", [KEY_Q])
+	_key("reload", [KEY_R])
+	_key("sneak", [KEY_ALT])
+	_key("jump", [KEY_SPACE])
+	if not InputMap.has_action("attack"):
+		InputMap.add_action("attack")
+		var lm := InputEventMouseButton.new()
+		lm.button_index = MOUSE_BUTTON_LEFT
+		InputMap.action_add_event("attack", lm)
 	if not InputMap.has_action("aim"):
 		InputMap.add_action("aim")
 		var m := InputEventMouseButton.new()

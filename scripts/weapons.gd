@@ -1,0 +1,348 @@
+extends Node3D
+## The survivor's weapons, with the browser game's numbers (loot.js, player.js
+## FISTS). Q (or the mouse wheel) switches; click swings or shoots; hold the
+## right mouse to aim; R reloads. Melee hits anything in group "hittable" in a
+## ~70 degree arc in front (zombies.js hit); guns cast a ray from the camera's
+## aim with the weapon's spread, and every shot leaves a noise for the zombies.
+
+const DATA := {
+	"fists":   {"name": "Fists", "melee": {"dmg": 0.4, "reach": 1.25, "time": 0.42, "crit": 0.03}},
+	"bat":     {"name": "Baseball bat", "kg": 1.0, "melee": {"dmg": 1.0, "reach": 1.9, "time": 0.6, "crit": 0.17, "uses": 150}},
+	"knife":   {"name": "Kitchen knife", "kg": 0.2, "melee": {"dmg": 1.0, "reach": 1.5, "time": 0.35, "crit": 0.22, "uses": 200}},
+	"crowbar": {"name": "Crowbar", "kg": 1.5, "melee": {"dmg": 1.0, "reach": 1.9, "time": 0.55, "crit": 0.25, "uses": 400}},
+	"axe":     {"name": "Fire axe", "kg": 2.0, "melee": {"dmg": 2.0, "reach": 2.0, "time": 0.8, "crit": 0.32, "uses": 250}},
+	"pistol":  {"name": "Pistol", "kg": 0.9, "gun": {"ammo": "ammo9", "dmg": 2.0, "range": 18.0, "time": 0.15, "spread": 0.022, "pellets": 1, "noise": 40.0, "mag": 15, "reload": 2.0, "kick": 0.018}},
+	"shotgun": {"name": "Shotgun", "kg": 3.2, "gun": {"ammo": "shells", "dmg": 1.0, "range": 10.0, "time": 0.9, "spread": 0.2, "pellets": 7, "noise": 55.0, "mag": 6, "reload": 0.5, "shell": true, "kick": 0.05}},
+	"rifle":   {"name": "Army rifle", "kg": 3.5, "gun": {"ammo": "ammo556", "dmg": 3.0, "range": 26.0, "time": 0.11, "spread": 0.012, "pellets": 1, "noise": 60.0, "mag": 30, "reload": 2.5, "auto": true, "kick": 0.011}},
+}
+const WM := preload("res://scripts/weapon_models.gd")
+const AMMO_NAMES := {"ammo9": "9mm", "shells": "shells", "ammo556": "5.56"}
+# How a weapon sits in the right hand (hand bone space; found by looking at it).
+# Hand bone axes: y from the wrist to the knuckles, x across the palm.
+const MELEE_GRIP := Basis(Vector3(0, 0, 1), Vector3(1, 0, 0), Vector3(0, 1, 0))
+const MELEE_AT := Vector3(0.0, 0.0, 0.08)
+const GUN_GRIP := Basis(Vector3(0, 1, 0), Vector3(1, 0, 0), Vector3(0, 0, -1))
+const GUN_AT := Vector3(0.0, -0.02, -0.06)
+
+var player  # player.gd
+var owned: Array = ["fists"]           # weapon ids you carry, in Q order
+var wear := {}                         # id -> uses left (melee)
+var loaded := {}                       # id -> rounds in the gun
+var ammo := {"ammo9": 0, "shells": 0, "ammo556": 0}
+var current := "fists"
+var cool := 0.0                        # time until the next swing or shot
+var reload_t := 0.0                    # > 0 while reloading
+var swing_hit_t := -1.0                # when the swing lands
+var noise_pos := Vector3.ZERO          # the last loud thing you did, for the zombies (stage 5)
+var noise_r := 0.0
+var noise_t := -100.0
+var held: Node3D                       # the weapon model in your hand
+var flash: OmniLight3D
+var flash_t := 0.0
+var tracers: Array = []                # [MeshInstance3D, time left]
+var msg := ""                          # a short line for the HUD (weapon broke, no ammo)
+var msg_t := 0.0
+
+
+func _ready() -> void:
+	flash = OmniLight3D.new()
+	flash.light_color = Color(1.0, 0.75, 0.4)
+	flash.light_energy = 3.0
+	flash.omni_range = 7.0
+	flash.visible = false
+	add_child(flash)
+
+
+func give(id: String) -> void:
+	if not DATA.has(id) or id in owned:
+		return
+	owned.append(id)
+	var d: Dictionary = DATA[id]
+	if d.has("melee") and d.melee.has("uses"):
+		wear[id] = d.melee.uses
+	if d.has("gun"):
+		loaded[id] = d.gun.mag
+
+
+func info() -> Dictionary:
+	return DATA[current]
+
+
+func is_gun() -> bool:
+	return DATA[current].has("gun")
+
+
+## Q / mouse wheel: the next (or previous) weapon you carry.
+func switch(step := 1) -> void:
+	if reload_t > 0.0 or owned.size() < 2:
+		return
+	var i := (owned.find(current) + step + owned.size()) % owned.size()
+	current = owned[i]
+	cool = 0.35
+	_hold_model()
+
+
+func hud_line() -> String:
+	var d: Dictionary = DATA[current]
+	var s: String = d.name
+	if d.has("gun"):
+		s += "   %d / %d %s" % [loaded.get(current, 0), ammo[d.gun.ammo], AMMO_NAMES[d.gun.ammo]]
+		if reload_t > 0.0:
+			s += "   reloading"
+	elif wear.has(current):
+		s += "   %d%%" % roundi(100.0 * wear[current] / d.melee.uses)
+	if msg_t > 0.0:
+		s += "\n" + msg
+	return s
+
+
+func _say(t: String) -> void:
+	msg = t
+	msg_t = 2.5
+
+
+# ---------- each frame ----------
+
+func tick(dt: float, trigger: bool, trigger_pressed: bool, aiming: bool) -> void:
+	cool -= dt
+	msg_t -= dt
+	if flash_t > 0.0:
+		flash_t -= dt
+		flash.visible = flash_t > 0.0
+	for tr in tracers.duplicate():
+		tr[1] -= dt
+		if tr[1] <= 0.0:
+			(tr[0] as Node).queue_free()
+			tracers.erase(tr)
+	if reload_t > 0.0:
+		reload_t -= dt
+		if reload_t <= 0.0:
+			_finish_reload()
+		return
+	if swing_hit_t >= 0.0:
+		swing_hit_t -= dt
+		if swing_hit_t < 0.0:
+			_melee_land()
+	var d: Dictionary = DATA[current]
+	if d.has("gun"):
+		var g: Dictionary = d.gun
+		var want := trigger if g.get("auto", false) else trigger_pressed
+		if want and cool <= 0.0:
+			_fire(g, aiming)
+	elif trigger_pressed and cool <= 0.0:
+		_swing(d.melee)
+
+
+func reload() -> void:
+	if not is_gun() or reload_t > 0.0:
+		return
+	var g: Dictionary = DATA[current].gun
+	if loaded.get(current, 0) >= g.mag:
+		return
+	if ammo[g.ammo] <= 0:
+		_say("No %s left" % AMMO_NAMES[g.ammo])
+		return
+	reload_t = g.reload
+	player.body.play_once("Reload", g.reload)
+
+
+func _finish_reload() -> void:
+	var g: Dictionary = DATA[current].gun
+	var need: int = g.mag - loaded.get(current, 0)
+	var take: int = 1 if g.get("shell", false) else mini(need, ammo[g.ammo])
+	take = mini(take, ammo[g.ammo])
+	loaded[current] = loaded.get(current, 0) + take
+	ammo[g.ammo] -= take
+	# A shotgun loads one shell at a time: keep going until full or out.
+	if g.get("shell", false) and loaded[current] < g.mag and ammo[g.ammo] > 0:
+		reload_t = g.reload
+		player.body.play_once("Reload", g.reload)
+
+
+# ---------- melee ----------
+
+func _swing(m: Dictionary) -> void:
+	cool = m.time
+	swing_hit_t = m.time * 0.45
+	player.face_aim()
+	player.body.play_once("Swing", m.time)
+	player.stamina = maxf(0.0, player.stamina - 2.0)
+
+
+func _melee_land() -> void:
+	var m: Dictionary = DATA[current].melee
+	var from: Vector3 = player.global_position
+	var fwd: Vector3 = player.facing_dir()
+	var hits := 0
+	for t in get_tree().get_nodes_in_group("hittable"):
+		var n := t as Node3D
+		if n == null or not n.is_inside_tree():
+			continue
+		var dv := n.global_position - from
+		dv.y = 0.0
+		var dist := dv.length()
+		var reach: float = m.reach + (0.5 if n.get("crawler") else 0.0)
+		if dist > reach or dist < 0.001 or dv.normalized().dot(fwd) < 0.35:
+			continue
+		if _wall_between(from + Vector3(0, 1.2, 0), n.global_position + Vector3(0, 1.2, 0), n):
+			continue
+		hits += 1
+		if n.has_method("melee_hit"):
+			n.melee_hit(m.dmg, m.crit, player.sneaking, dv.normalized())
+	if hits > 0:
+		_make_noise(from, 8.0)
+		if wear.has(current):
+			wear[current] -= 1
+			if wear[current] <= 0:
+				_say("Your %s broke" % DATA[current].name.to_lower())
+				owned.erase(current)
+				wear.erase(current)
+				current = "fists"
+				_hold_model()
+			elif wear[current] == int(DATA[current].melee.uses * 0.15):
+				_say("Your %s is wearing out" % DATA[current].name.to_lower())
+
+
+func _wall_between(a: Vector3, b: Vector3, target: Node) -> bool:
+	var q := PhysicsRayQueryParameters3D.create(a, b, 1)
+	q.exclude = [player.get_rid()]
+	var r := get_world_3d().direct_space_state.intersect_ray(q)
+	return not r.is_empty() and r.collider != target
+
+
+# ---------- guns ----------
+
+func _fire(g: Dictionary, aiming: bool) -> void:
+	if loaded.get(current, 0) <= 0:
+		cool = 0.3
+		if ammo[g.ammo] > 0:
+			reload()
+		else:
+			_say("Click. No %s" % AMMO_NAMES[g.ammo])
+		return
+	loaded[current] -= 1
+	cool = g.time
+	player.face_aim()
+	var cam: Camera3D = player.cam
+	var origin := cam.global_position
+	var aim_dir := -cam.global_basis.z
+	var muzzle := _muzzle()
+	var spread: float = g.spread * (1.0 if aiming else 2.5)
+	for p in range(g.pellets):
+		var dir := (aim_dir + cam.global_basis.x * randfn(0.0, spread) + cam.global_basis.y * randfn(0.0, spread)).normalized()
+		# Start the ray at the survivor (not behind, at the camera), so nothing between camera and survivor is hit.
+		var start := origin + aim_dir * origin.distance_to(muzzle)
+		var end: Vector3 = start + dir * g.range
+		var q := PhysicsRayQueryParameters3D.create(start, end, 1 | 4)
+		q.exclude = [player.get_rid()]
+		var r := get_world_3d().direct_space_state.intersect_ray(q)
+		var hit_at := end
+		if not r.is_empty():
+			hit_at = r.position
+			var c: Object = r.collider
+			var tgt: Node = c as Node
+			while tgt != null and not tgt.is_in_group("hittable"):
+				tgt = tgt.get_parent()
+			if tgt != null and tgt.has_method("shot_hit"):
+				tgt.shot_hit(g.dmg, r.position, dir)
+			else:
+				_impact(r.position, r.normal)
+		_tracer(muzzle, hit_at)
+	flash.global_position = muzzle
+	flash.visible = true
+	flash_t = 0.05
+	player.kick(g.get("kick", 0.02))
+	_make_noise(player.global_position, g.noise)
+
+
+func _make_noise(at: Vector3, r: float) -> void:
+	noise_pos = at
+	noise_r = r
+	noise_t = Time.get_ticks_msec() / 1000.0
+
+
+func _muzzle() -> Vector3:
+	if held:
+		var mz := held.find_child("Muzzle", true, false) as Node3D
+		if mz:
+			return mz.global_position
+	return player.global_position + Vector3(0, 1.4, 0) + player.facing_dir() * 0.6
+
+
+func _tracer(a: Vector3, b: Vector3) -> void:
+	var mi := MeshInstance3D.new()
+	var im := ImmediateMesh.new()
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.albedo_color = Color(1.0, 0.85, 0.5)
+	im.surface_begin(Mesh.PRIMITIVE_LINES, m)
+	im.surface_add_vertex(a)
+	im.surface_add_vertex(a.lerp(b, 0.6))
+	im.surface_end()
+	mi.mesh = im
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	get_tree().current_scene.add_child(mi)
+	tracers.append([mi, 0.04])
+
+
+## A puff of dust and a mark where a bullet hits a wall or the ground.
+func _impact(at: Vector3, normal: Vector3) -> void:
+	var p := CPUParticles3D.new()
+	p.one_shot = true
+	p.emitting = true
+	p.amount = 10
+	p.lifetime = 0.5
+	p.explosiveness = 1.0
+	p.direction = normal
+	p.spread = 35.0
+	p.initial_velocity_min = 1.5
+	p.initial_velocity_max = 3.5
+	p.gravity = Vector3(0, -6, 0)
+	var q := BoxMesh.new()
+	q.size = Vector3(0.03, 0.03, 0.03)
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(0.55, 0.52, 0.48)
+	q.material = m
+	p.mesh = q
+	get_tree().current_scene.add_child(p)
+	p.global_position = at + normal * 0.02
+	get_tree().create_timer(1.0).timeout.connect(p.queue_free)
+
+
+# ---------- the weapon in your hand ----------
+
+## A gun points where you aim (down at the ground when you are not), from the
+## right hand; clubs and blades follow the hand bone through the swings.
+func _process(_dt: float) -> void:
+	if held == null or not WM.is_gun(current) or not is_instance_valid(player):
+		return
+	var b := Basis(Vector3.UP, player.model.rotation.y)
+	if player.aiming:
+		b = b * Basis(Vector3.RIGHT, player.pitch + 0.05)
+	else:
+		b = b * Basis(Vector3.RIGHT, -0.75)
+	var hand_pos: Vector3 = player.body.hand.global_position
+	held.global_transform = Transform3D(b, hand_pos + b * Vector3(0.0, 0.02, -0.04))
+
+
+func _hold_model() -> void:
+	if held:
+		held.queue_free()
+		held = null
+	if current == "fists":
+		return
+	# The hand bone lives in the model's centimetres: undo that scale, then turn
+	# the weapon so its grip lies across the palm.
+	var holder := Node3D.new()
+	holder.name = "Held"
+	var s: float = 1.0 / player.body.body.scale.x
+	var rot: Basis = GUN_GRIP if WM.is_gun(current) else MELEE_GRIP
+	holder.transform = Transform3D(rot.scaled(Vector3.ONE * s), Vector3.ZERO)
+	var w: Node3D = WM.make(current)
+	w.position = GUN_AT if WM.is_gun(current) else MELEE_AT
+	holder.add_child(w)
+	player.body.hand.add_child(holder)
+	held = holder
+	if WM.is_gun(current):
+		holder.top_level = true  # placed by _process from the hand position, not turned by the hand
+		w.position = Vector3.ZERO

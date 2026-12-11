@@ -1,9 +1,11 @@
-﻿extends CanvasLayer
+extends CanvasLayer
 ## Minimal HUD: performance readout (F3 toggles) and an aiming dot.
 
 var player: Node
 var stats: Label
 var dot: ColorRect
+var bars: Label
+var weapon: Label
 
 
 func _ready() -> void:
@@ -20,6 +22,25 @@ func _ready() -> void:
 	dot.set_anchors_preset(Control.PRESET_CENTER)
 	dot.position -= Vector2(2, 2)
 	add_child(dot)
+	bars = _label(Vector2(20, -96), 18)
+	bars.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	bars.position = Vector2(20, -90)
+	weapon = _label(Vector2(-420, -90), 20)
+	weapon.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	weapon.position = Vector2(-420, -90)
+	weapon.size = Vector2(400, 70)
+	weapon.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+
+
+func _label(at: Vector2, size: int) -> Label:
+	var l := Label.new()
+	l.position = at
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", Color(0.92, 0.92, 0.88))
+	l.add_theme_color_override("font_outline_color", Color.BLACK)
+	l.add_theme_constant_override("outline_size", 5)
+	add_child(l)
+	return l
 
 
 func _unhandled_input(e: InputEvent) -> void:
@@ -37,9 +58,17 @@ func _process(_dt: float) -> void:
 		get_viewport().get_texture().get_image().save_png(ProjectSettings.globalize_path("res://shots/player_view.png"))
 		get_tree().quit()
 	dot.visible = player != null and player.aiming
+	var vp := get_viewport().get_visible_rect().size
+	bars.position = Vector2(20, vp.y - 60)
+	weapon.position = Vector2(vp.x - 420, vp.y - 90)
+	if player:
+		bars.text = "Health %d    Stamina %d%s" % [roundi(player.hp), roundi(player.stamina), "   (out of breath)" if player.winded else ""]
+		if not player.alive:
+			bars.text = "YOU DIED"
+		weapon.text = player.weapons.hud_line()
 	if not stats.visible:
 		return
-	stats.text = "%d fps  (%.1f ms a frame)\ndraw calls %d   objects %d\nvideo mem %.0f MB   static mem %.0f MB\n%s\nWASD move, Shift run, right mouse aim, Esc free mouse, F3 hide" % [
+	stats.text = "%d fps  (%.1f ms a frame)\ndraw calls %d   objects %d\nvideo mem %.0f MB   static mem %.0f MB\n%s\nWASD move, Shift run, Alt sneak, Space jump, right mouse aim, click attack, Q switch, R reload, F light, Esc mouse, F3 hide" % [
 		Engine.get_frames_per_second(),
 		1000.0 / maxf(1.0, Engine.get_frames_per_second()),
 		Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),

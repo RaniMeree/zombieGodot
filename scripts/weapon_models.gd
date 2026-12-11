@@ -1,0 +1,109 @@
+## Hand weapons drawn from simple parts, the way the browser game's
+## weapons3d.js does it (same sizes). Grip at the origin; clubs and blades run
+## along +y from the hand, guns lie along -z (forward) with y up. A gun has a
+## "Muzzle" node at the barrel tip.
+
+static var _mats := {}
+
+
+static func _m(c: Color, rough := 0.6, metal := 0.0) -> StandardMaterial3D:
+	var k := "%s%s%s" % [c, rough, metal]
+	if not _mats.has(k):
+		var m := StandardMaterial3D.new()
+		m.albedo_color = c
+		m.roughness = rough
+		m.metallic = metal
+		_mats[k] = m
+	return _mats[k]
+
+
+static func _box(p: Node3D, size: Vector3, at: Vector3, m: Material, rot := Vector3.ZERO) -> void:
+	var mi := MeshInstance3D.new()
+	var b := BoxMesh.new()
+	b.size = size
+	mi.mesh = b
+	mi.material_override = m
+	mi.position = at
+	mi.rotation = rot
+	p.add_child(mi)
+
+
+static func _cyl(p: Node3D, r_top: float, r_bot: float, length: float, at: Vector3, m: Material, axis := "y") -> void:
+	var mi := MeshInstance3D.new()
+	var c := CylinderMesh.new()
+	c.top_radius = r_top
+	c.bottom_radius = r_bot
+	c.height = length
+	c.radial_segments = 10
+	c.rings = 1
+	mi.mesh = c
+	mi.material_override = m
+	mi.position = at
+	if axis == "z":
+		mi.rotation.x = PI / 2.0
+	elif axis == "x":
+		mi.rotation.z = PI / 2.0
+	p.add_child(mi)
+
+
+static func make(id: String) -> Node3D:
+	var g := Node3D.new()
+	g.name = id
+	var steel := _m(Color(0.64, 0.66, 0.68), 0.32, 0.85)
+	var gunmetal := _m(Color(0.17, 0.18, 0.19), 0.42, 0.7)
+	var poly := _m(Color(0.11, 0.12, 0.13), 0.75)
+	var wood := _m(Color(0.55, 0.38, 0.22), 0.7)
+	match id:
+		"bat":
+			_cyl(g, 0.034, 0.016, 0.84, Vector3(0, 0.34, 0), wood)
+			_cyl(g, 0.022, 0.022, 0.03, Vector3(0, -0.09, 0), wood)
+			_cyl(g, 0.018, 0.018, 0.14, Vector3(0, -0.02, 0), _m(Color(0.12, 0.1, 0.09), 0.9))  # grip tape
+		"knife":
+			_box(g, Vector3(0.024, 0.11, 0.018), Vector3(0, 0.0, 0), poly)
+			_box(g, Vector3(0.03, 0.012, 0.024), Vector3(0, 0.06, 0), steel)
+			_box(g, Vector3(0.028, 0.18, 0.004), Vector3(0.002, 0.155, 0), steel)
+		"crowbar":
+			var red := _m(Color(0.45, 0.08, 0.06), 0.5, 0.4)
+			_cyl(g, 0.012, 0.012, 0.7, Vector3(0, 0.25, 0), red)
+			_box(g, Vector3(0.022, 0.09, 0.016), Vector3(0.03, 0.62, 0), red, Vector3(0, 0, -0.9))  # the bent claw
+			_box(g, Vector3(0.03, 0.05, 0.01), Vector3(0, -0.12, 0), steel, Vector3(0.3, 0, 0))
+		"axe":
+			_cyl(g, 0.017, 0.019, 0.8, Vector3(0, 0.28, 0), wood)
+			_box(g, Vector3(0.2, 0.09, 0.025), Vector3(0.07, 0.63, 0), _m(Color(0.6, 0.08, 0.06), 0.45, 0.3))
+			_box(g, Vector3(0.04, 0.11, 0.012), Vector3(0.18, 0.63, 0), steel)  # the edge
+		"pistol":
+			_box(g, Vector3(0.03, 0.11, 0.05), Vector3(0, -0.04, 0.01), poly, Vector3(-0.25, 0, 0))
+			_box(g, Vector3(0.032, 0.035, 0.2), Vector3(0, 0.035, -0.06), gunmetal)
+			_box(g, Vector3(0.012, 0.03, 0.04), Vector3(0, -0.005, -0.015), gunmetal)  # trigger guard
+			_muzzle(g, Vector3(0, 0.035, -0.17))
+		"shotgun":
+			_cyl(g, 0.014, 0.014, 0.62, Vector3(0, 0.05, -0.36), gunmetal, "z")
+			_cyl(g, 0.012, 0.012, 0.5, Vector3(0, 0.02, -0.3), gunmetal, "z")      # the magazine tube
+			_box(g, Vector3(0.05, 0.045, 0.13), Vector3(0, 0.02, -0.3), wood)        # pump
+			_box(g, Vector3(0.05, 0.07, 0.22), Vector3(0, 0.04, 0.02), gunmetal)     # receiver
+			_box(g, Vector3(0.045, 0.1, 0.32), Vector3(0, -0.01, 0.27), wood, Vector3(0.18, 0, 0))  # stock
+			_muzzle(g, Vector3(0, 0.05, -0.68))
+		"rifle":
+			_cyl(g, 0.011, 0.011, 0.36, Vector3(0, 0.06, -0.42), gunmetal, "z")
+			_box(g, Vector3(0.05, 0.06, 0.3), Vector3(0, 0.05, -0.12), poly)          # handguard
+			_box(g, Vector3(0.045, 0.08, 0.26), Vector3(0, 0.05, 0.1), gunmetal)     # receiver
+			_box(g, Vector3(0.03, 0.14, 0.06), Vector3(0, -0.06, 0.0), gunmetal, Vector3(0.2, 0, 0))  # magazine
+			_box(g, Vector3(0.03, 0.09, 0.04), Vector3(0, -0.03, 0.12), poly, Vector3(-0.3, 0, 0))   # pistol grip
+			_box(g, Vector3(0.04, 0.08, 0.24), Vector3(0, 0.03, 0.34), poly)          # stock
+			_box(g, Vector3(0.02, 0.03, 0.12), Vector3(0, 0.1, 0.05), gunmetal)       # carry rail
+			_muzzle(g, Vector3(0, 0.06, -0.6))
+	for c in g.get_children():
+		if c is GeometryInstance3D:
+			(c as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return g
+
+
+static func _muzzle(g: Node3D, at: Vector3) -> void:
+	var m := Node3D.new()
+	m.name = "Muzzle"
+	m.position = at
+	g.add_child(m)
+
+
+static func is_gun(id: String) -> bool:
+	return id in ["pistol", "shotgun", "rifle"]

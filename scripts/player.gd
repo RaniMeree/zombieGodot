@@ -1,28 +1,43 @@
-﻿extends CharacterBody3D
-## Survivor with an over-the-shoulder camera (Resident Evil style).
-## WASD move (relative to the camera), Shift run, right mouse aim (camera
-## closes in over the right shoulder, survivor faces where you look).
-## Esc frees the mouse, a click takes it back. Stage 1: a capsule stand-in.
+extends CharacterBody3D
+## The survivor, over-the-shoulder (Resident Evil style), with the browser
+## game's body, clips and movement numbers (player.js): walk 4.5 m/s, sprint 7
+## while you have breath (winded under 3 until back over 25), sneak 1.7 (hold
+## Alt, crouched, quiet), speed builds up and dies away over a fraction of a
+## second, Space jumps. Right mouse aims (the camera closes in over the right
+## shoulder); click swings or shoots; Q or the wheel switches weapon; R reloads.
 
-const WALK := 3.2
-const RUN := 6.0
-const AIM_WALK := 1.8
 const SENS := 0.0025
+const WALK := 4.5
+const SPRINT := 7.0
+const SNEAK := 1.7
+const AIM_WALK := 2.2
 
 var yaw := 0.0
 var pitch := -0.12
 var aiming := false
+var force_aim := false  # test hook (pose_test.gd)
+var sneaking := false
 var settle := 0.3  # seconds to ignore mouse motion after capture (the warp jumps)
+
+var hp := 100.0
+var stamina := 100.0
+var winded := false
+var alive := true
+var hurt_t := 0.0
 
 var torch: SpotLight3D
 var model: Node3D
+var body  # character.gd
+var weapons  # weapons.gd
 var cam_yaw: Node3D
 var cam_pitch: Node3D
 var arm: SpringArm3D
 var cam: Camera3D
+var hvel := Vector3.ZERO
 
 
 func _ready() -> void:
+	add_to_group("player")
 	collision_layer = 2
 	collision_mask = 1
 	floor_snap_length = 0.3
@@ -36,23 +51,8 @@ func _ready() -> void:
 
 	model = Node3D.new()
 	add_child(model)
-	var body := MeshInstance3D.new()
-	var cm := CapsuleMesh.new()
-	cm.radius = 0.3
-	cm.height = 1.75
-	body.mesh = cm
-	body.position.y = 0.875
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.45, 0.38, 0.3)
-	body.material_override = mat
+	body = preload("res://scripts/character.gd").new()
 	model.add_child(body)
-	var nose := MeshInstance3D.new()  # shows which way the survivor faces
-	var bm := BoxMesh.new()
-	bm.size = Vector3(0.18, 0.12, 0.25)
-	nose.mesh = bm
-	nose.position = Vector3(0, 1.55, -0.3)
-	nose.material_override = mat
-	model.add_child(nose)
 
 	cam_yaw = Node3D.new()
 	add_child(cam_yaw)
@@ -67,6 +67,7 @@ func _ready() -> void:
 	sph.radius = 0.2
 	arm.shape = sph
 	arm.position.x = 0.5
+	arm.add_excluded_object(get_rid())
 	cam_pitch.add_child(arm)
 	cam = Camera3D.new()
 	cam.fov = 70.0
@@ -78,6 +79,14 @@ func _ready() -> void:
 	torch.position = Vector3(0.25, -0.2, -0.35)
 	cam_pitch.add_child(torch)
 	model.rotation.y = yaw
+
+	weapons = preload("res://scripts/weapons.gd").new()
+	weapons.player = self
+	add_child(weapons)
+	# Until the backpack and loot come (stage 6): everything from the test arms room.
+	for w in ["bat", "knife", "crowbar", "axe", "pistol", "shotgun", "rifle"]:
+		weapons.give(w)
+	weapons.ammo = {"ammo9": 45, "shells": 18, "ammo556": 60}
 	if not "--shot" in OS.get_cmdline_user_args():
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
@@ -98,25 +107,87 @@ static func make_torch() -> SpotLight3D:
 func _unhandled_input(e: InputEvent) -> void:
 	if e.is_action_pressed("flashlight"):
 		torch.visible = not torch.visible
-	if e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and settle <= 0.0:
+	if not alive:
+		return
+	var captured := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+	if e.is_action_pressed("switch_weapon"):
+		weapons.switch(1)
+	elif e.is_action_pressed("reload"):
+		weapons.reload()
+	elif captured and e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_WHEEL_UP:
+		weapons.switch(-1)
+	elif captured and e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+		weapons.switch(1)
+	if e is InputEventMouseMotion and captured and settle <= 0.0:
 		yaw -= e.relative.x * SENS
 		pitch = clampf(pitch - e.relative.y * SENS, -1.2, 0.9)
 	elif e.is_action_pressed("ui_cancel"):
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	elif e is InputEventMouseButton and e.pressed and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+	elif e is InputEventMouseButton and e.pressed and not captured:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		settle = 0.2
 
 
+## Turn the body to where the camera looks at once (a swing or a shot goes there).
+func face_aim() -> void:
+	model.rotation.y = yaw
+
+
+func facing_dir() -> Vector3:
+	return Basis(Vector3.UP, model.rotation.y) * Vector3.FORWARD
+
+
+## Recoil: the view climbs a little with each shot.
+func kick(k: float) -> void:
+	pitch = clampf(pitch + k * 1.6, -1.2, 0.9)
+	yaw += randf_range(-k, k) * 0.6
+
+
+## Zombie bites (stage 5) and falls call this.
+func take_damage(n: float) -> void:
+	if not alive:
+		return
+	hp = maxf(0.0, hp - n)
+	hurt_t = 0.4
+	if hp <= 0.0:
+		alive = false
+		body.once = ""
+		body.play_once("Death")
+
+
 func _physics_process(dt: float) -> void:
-	aiming = Input.is_action_pressed("aim")
-	var inp := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	var captured := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+	aiming = alive and (Input.is_action_pressed("aim") or force_aim)
+	sneaking = alive and Input.is_action_pressed("sneak")
+	var inp := Input.get_vector("move_left", "move_right", "move_forward", "move_back") if alive else Vector2.ZERO
 	var dir := Basis(Vector3.UP, yaw) * Vector3(inp.x, 0.0, inp.y)
-	var speed := AIM_WALK if aiming else (RUN if Input.is_action_pressed("sprint") else WALK)
-	velocity.x = dir.x * speed
-	velocity.z = dir.z * speed
+	var moving := dir.length() > 0.05
+	if stamina < 3.0:
+		winded = true
+	elif stamina > 25.0:
+		winded = false
+	var sprint := Input.is_action_pressed("sprint") and moving and not winded and not sneaking and not aiming
+	if sprint:
+		stamina = maxf(0.0, stamina - dt * 11.0)
+	elif weapons.cool <= 0.0:
+		stamina = minf(100.0, stamina + dt * (9.0 if moving else 18.0))
+	var top := 0.0
+	if moving:
+		top = SPRINT if sprint else (SNEAK if sneaking else (AIM_WALK if aiming else WALK))
+	var air := not is_on_floor()
+	var k := minf(1.0, dt * (1.2 if air else 14.0))
+	if not (air and not moving):
+		hvel += (dir.normalized() * top - hvel) * k
+	if hvel.length() < 0.05:
+		hvel = Vector3.ZERO
+	velocity.x = hvel.x
+	velocity.z = hvel.z
 	if is_on_floor():
 		velocity.y = 0.0
+		if alive and Input.is_action_just_pressed("jump") and stamina > 5.0:
+			velocity.y = 4.6
+			stamina = maxf(0.0, stamina - 5.0)
+			body.play_once("Jump", 0.9)
 	else:
 		velocity.y -= 9.8 * dt
 	move_and_slide()
@@ -124,16 +195,38 @@ func _physics_process(dt: float) -> void:
 	var want := model.rotation.y
 	if aiming:
 		want = yaw
-	elif dir.length() > 0.1:
+	elif moving:
 		want = atan2(-dir.x, -dir.z)
 	model.rotation.y = lerp_angle(model.rotation.y, want, minf(1.0, dt * (14.0 if aiming else 9.0)))
+
+	if alive:
+		weapons.tick(dt, captured and Input.is_action_pressed("attack"), captured and Input.is_action_just_pressed("attack"), aiming)
+	_animate()
+
+
+func _animate() -> void:
+	if not alive:
+		return
+	var sp := Vector2(velocity.x, velocity.z).length()
+	if sneaking:
+		body.play("CrouchWalk" if sp > 0.2 else "CrouchIdle", clampf(sp / 1.3, 0.7, 1.4))
+	elif aiming and weapons.is_gun() and sp < 2.6:
+		body.play("Aim")
+	elif sp > 2.8:
+		body.play("Run", clampf(sp / 5.6, 0.8, 1.35))
+	elif sp > 0.2:
+		body.play("Walk", clampf(sp / 1.5, 0.7, 1.6))
+	else:
+		body.play("Idle")
 
 
 func _process(dt: float) -> void:
 	settle -= dt
+	hurt_t -= dt
 	cam_yaw.rotation.y = yaw
 	cam_pitch.rotation.x = pitch
 	var k := minf(1.0, dt * 10.0)
 	arm.spring_length = lerpf(arm.spring_length, 1.3 if aiming else 2.6, k)
 	arm.position.x = lerpf(arm.position.x, 0.65 if aiming else 0.5, k)
 	cam.fov = lerpf(cam.fov, 50.0 if aiming else 70.0, k)
+	cam_pitch.position.y = lerpf(cam_pitch.position.y, 1.15 if sneaking else 1.6, k)
