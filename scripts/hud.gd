@@ -59,12 +59,16 @@ func _process(_dt: float) -> void:
 		get_tree().quit()
 	dot.visible = player != null and player.aiming
 	var vp := get_viewport().get_visible_rect().size
-	bars.position = Vector2(20, vp.y - 60)
+	bars.position = Vector2(20, vp.y - 90)
 	weapon.position = Vector2(vp.x - 420, vp.y - 90)
 	if player:
 		bars.text = "Health %d    Stamina %d%s" % [roundi(player.hp), roundi(player.stamina), "   (out of breath)" if player.winded else ""]
+		if player.grabbed:
+			var zm := get_tree().get_first_node_in_group("zombies")
+			if zm and zm.held != null:
+				bars.text += "\nGRABBED! Tap W A S D to break free  %d / %d" % [zm.held.got, zm.held.need]
 		if not player.alive:
-			bars.text = "YOU DIED"
+			bars.text = "YOU DIED.  Press Enter to try again"
 		weapon.text = player.weapons.hud_line()
 	if not stats.visible:
 		return

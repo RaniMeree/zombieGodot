@@ -23,6 +23,7 @@ var hp := 100.0
 var stamina := 100.0
 var winded := false
 var alive := true
+var grabbed := false  # held by one of the dead (zombies.gd): no walking until you tear free
 var hurt_t := 0.0
 
 var torch: SpotLight3D
@@ -108,7 +109,15 @@ func _unhandled_input(e: InputEvent) -> void:
 	if e.is_action_pressed("flashlight"):
 		torch.visible = not torch.visible
 	if not alive:
+		if e is InputEventKey and e.pressed and e.keycode == KEY_ENTER:
+			get_tree().reload_current_scene()
 		return
+	if grabbed and not e.is_echo():
+		for a in ["move_forward", "move_back", "move_left", "move_right"]:
+			if e.is_action_pressed(a):
+				var zm := get_tree().get_first_node_in_group("zombies")
+				if zm:
+					zm.struggle(1)
 	var captured := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
 	if e.is_action_pressed("switch_weapon"):
 		weapons.switch(1)
@@ -159,7 +168,7 @@ func _physics_process(dt: float) -> void:
 	var captured := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
 	aiming = alive and (Input.is_action_pressed("aim") or force_aim)
 	sneaking = alive and Input.is_action_pressed("sneak")
-	var inp := Input.get_vector("move_left", "move_right", "move_forward", "move_back") if alive else Vector2.ZERO
+	var inp := Input.get_vector("move_left", "move_right", "move_forward", "move_back") if alive and not grabbed else Vector2.ZERO
 	var dir := Basis(Vector3.UP, yaw) * Vector3(inp.x, 0.0, inp.y)
 	var moving := dir.length() > 0.05
 	if stamina < 3.0:

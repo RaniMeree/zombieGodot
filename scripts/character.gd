@@ -11,7 +11,21 @@ const CLIPS := {
 	"Aim": "p_aim", "Reload": "p_reload",
 }
 const LOOPS := ["Idle", "Walk", "Run", "CrouchIdle", "CrouchWalk", "Aim"]
-const HEIGHT := 1.78
+
+# Set these before the body enters the tree to build someone else on the same
+# Mixamo rig (zombies.gd does: their models and clips, same conversion).
+var model_path := "res://assets/chars/remy.glb"
+var clip_dir := "res://assets/chars/"
+var clips: Dictionary = CLIPS
+var loops: Array = LOOPS
+var ref_clip := "p_idle"
+var height := 1.78
+var with_hand := true
+var tint := Color(1, 1, 1, 0)  # alpha > 0: the skin is shaded towards this colour (a uniform)
+
+# One converted clip library per model and clip set: the first zombie of a kind
+# pays for the conversion, the rest share it.
+static var _libs := {}
 
 var body: Node3D
 var skel: Skeleton3D
@@ -22,34 +36,51 @@ var once := ""  # a one-shot clip that is playing (Swing, Reload, Jump, Death)
 
 
 func _ready() -> void:
-	body = (load("res://assets/chars/remy.glb") as PackedScene).instantiate()
+	body = (load(model_path) as PackedScene).instantiate()
 	add_child(body)
 	skel = body.find_children("*", "Skeleton3D", true, false)[0]
-	var mesh: MeshInstance3D = skel.find_children("*", "MeshInstance3D", true, false)[0]
-	body.scale = Vector3.ONE * (HEIGHT / mesh.get_aabb().size.y)
-	body.rotation.y = PI  # Mixamo faces +z; the survivor faces -z like the camera
+	var meshes := skel.find_children("*", "MeshInstance3D", true, false)
+	var mesh: MeshInstance3D = meshes[0]
+	for m in meshes:
+		if (m as MeshInstance3D).get_aabb().size.y > mesh.get_aabb().size.y:
+			mesh = m
+	body.scale = Vector3.ONE * (height / mesh.get_aabb().size.y)
+	body.rotation.y = PI  # Mixamo faces +z; the body faces -z like the camera
+	if tint.a > 0.0:
+		for m in meshes:
+			var mi := m as MeshInstance3D
+			for s in range(mi.get_surface_override_material_count()):
+				var base := mi.mesh.surface_get_material(s)
+				if base is StandardMaterial3D:
+					var mat := (base as StandardMaterial3D).duplicate() as StandardMaterial3D
+					mat.albedo_color = mat.albedo_color * Color(tint.r, tint.g, tint.b).lerp(Color.WHITE, 1.0 - tint.a)
+					mi.set_surface_override_material(s, mat)
 	anim = AnimationPlayer.new()
 	body.add_child(anim)
-	var lib := AnimationLibrary.new()
 	var skel_path := String(body.get_path_to(skel))
-	var idle_y := _hips_mean_y(_source("p_idle"))
-	for clip in CLIPS:
-		var src := _source(CLIPS[clip])
-		if src == null:
-			continue
-		var new_rig := _is_new_rig(src)
-		var k := idle_y / _hips_mean_y(src) if new_rig else 1.0
-		lib.add_animation(clip, _convert(src, skel_path, k, clip in LOOPS))
-	anim.add_animation_library("", lib)
-	hand = BoneAttachment3D.new()
-	hand.bone_name = "mixamorigRightHand"
-	skel.add_child(hand)
+	var key := model_path + "|" + ",".join(clips.keys())
+	if not _libs.has(key):
+		var lib := AnimationLibrary.new()
+		var idle_y := _hips_mean_y(_source(ref_clip))
+		for clip in clips:
+			var src := _source(clips[clip])
+			if src == null:
+				continue
+			var new_rig := _is_new_rig(src)
+			var k := idle_y / _hips_mean_y(src) if new_rig else 1.0
+			lib.add_animation(clip, _convert(src, skel_path, k, clip in loops))
+		_libs[key] = lib
+	anim.add_animation_library("", _libs[key])
+	if with_hand:
+		hand = BoneAttachment3D.new()
+		hand.bone_name = "mixamorigRightHand"
+		skel.add_child(hand)
 	anim.animation_finished.connect(func(_n): once = "")
 	play("Idle")
 
 
 func _source(file: String) -> Animation:
-	var s: Node = (load("res://assets/chars/%s.glb" % file) as PackedScene).instantiate()
+	var s: Node = (load(clip_dir + file + ".glb") as PackedScene).instantiate()
 	var ap: AnimationPlayer = s.find_children("*", "AnimationPlayer", true, false)[0]
 	var a: Animation = ap.get_animation(ap.get_animation_list()[0]).duplicate()
 	s.free()

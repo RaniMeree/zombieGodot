@@ -39,6 +39,14 @@ func _ready() -> void:
 				player.position = sp[0]
 				player.yaw = sp[1]
 		add_child(player)
+		if not "--no-zombies" in args:
+			var zm := preload("res://scripts/zombies.gd").new()
+			zm.add_to_group("zombies")
+			zm.night = not "--day" in args
+			add_child(zm)
+			zm.setup(city, player)
+			if "--ztest" in args:
+				add_child(preload("res://scripts/zombie_test.gd").new())
 		var hud := preload("res://scripts/hud.gd").new()
 		hud.player = player
 		if "--pose" in args:
