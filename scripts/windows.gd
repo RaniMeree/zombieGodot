@@ -213,7 +213,7 @@ func _rebuild(w: Dictionary) -> void:
 
 
 func _process(dt: float) -> void:
-	if player == null:
+	if player == null or "--nowin" in OS.get_cmdline_user_args():
 		return
 	var at: Vector3 = player.global_position
 	t_show -= dt

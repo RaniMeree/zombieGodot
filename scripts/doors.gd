@@ -51,7 +51,7 @@ func setup(p) -> void:
 				if by_id.has(r.id) or WT.in_city(float(r.x), float(r.z), 2.0):
 					continue
 				var g := WT.to_godot(float(r.x), float(r.z))
-				var dr := {"id": str(r.id), "pos": Vector3(g.x, float(r.y) - 0.04, g.z), "yaw": float(r.yaw), "w": float(r.w), "oa": float(r.oa),
+				var dr := {"id": str(r.id), "pos": Vector3(g.x, float(r.y) - 0.04, g.z), "yaw": float(r.yaw) - (float(r.oa) if bool(r.open) else 0.0), "w": float(r.w), "oa": float(r.oa),
 					"open": bool(r.open), "broken": bool(r.broken), "boards": [], "sealed": false, "nailed": false, "mark": -1, "out": 1.0,
 					"mat": str(r.mat), "hp": 25.0, "angle": 0.0, "node": null, "house": null}
 				for i in range(int(r.boards)):
