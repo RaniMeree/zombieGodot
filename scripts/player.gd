@@ -264,6 +264,43 @@ func facing_dir() -> Vector3:
 
 
 ## Recoil: the view climbs a little with each shot.
+## Cover: crouched (Alt) against something solid at least waist high (a car, a wall,
+## a counter, a crate stack) you are behind cover: the dead cannot see you over it and
+## a shot at you meets it first. Aim (right mouse) and you rise over it to shoot (a
+## gun), exposed until you let go and drop back down.
+var in_cover := false
+var cover_t := 0.0
+
+
+func peeking() -> bool:
+	return sneaking and aiming
+
+
+## Where the dead (and shooters) see you from: your head, or only the top of your back
+## when you are down behind cover.
+func seen_height() -> float:
+	return 0.85 if sneaking and not peeking() else 1.45
+
+
+func _cover_scan(dt: float) -> void:
+	cover_t -= dt
+	if cover_t > 0.0:
+		return
+	cover_t = 0.2
+	in_cover = false
+	if not sneaking or not alive:
+		return
+	var space := get_world_3d().direct_space_state
+	var from := global_position + Vector3(0, 0.75, 0)
+	for i in range(8):
+		var d := Vector3(sin(i * PI / 4.0), 0, cos(i * PI / 4.0))
+		var q := PhysicsRayQueryParameters3D.create(from, from + d * 1.0, 1)
+		q.exclude = [get_rid()]
+		if not space.intersect_ray(q).is_empty():
+			in_cover = true
+			return
+
+
 func kick(k: float) -> void:
 	kick_dir(k, randf_range(-k, k) * 0.6)
 
@@ -516,7 +553,7 @@ func _animate() -> void:
 	if not alive:
 		return
 	var sp := Vector2(velocity.x, velocity.z).length()
-	if sneaking:
+	if sneaking and not (peeking() and weapons.is_gun()):
 		body.play("CrouchWalk" if sp > 0.2 else "CrouchIdle", clampf(sp / 1.3, 0.7, 1.4))
 	elif (aiming or weapons.ready_t > 0.0) and (weapons.is_gun() or weapons.current == "esaw") and sp < 2.6:
 		body.play("Aim")
@@ -557,7 +594,8 @@ func _process(dt: float) -> void:
 	arm.position.x = lerpf(arm.position.x, 0.65 if aiming else 0.5, k)
 	var scoped: bool = aiming and unscope_t <= 0.0 and weapons != null and weapons.DATA.get(weapons.current, {}).get("gun", {}).get("scope", false)
 	cam.fov = lerpf(cam.fov, 12.0 if scoped else (50.0 if aiming else 70.0), k)
-	cam_pitch.position.y = lerpf(cam_pitch.position.y, 1.15 if sneaking else 1.6, k)
+	cam_pitch.position.y = lerpf(cam_pitch.position.y, 1.15 if sneaking and not peeking() else 1.6, k)
+	_cover_scan(dt)
 
 
 ## Space in front of a car, van or anything with a roof: climb up onto it (the browser

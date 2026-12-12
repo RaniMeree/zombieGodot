@@ -68,6 +68,8 @@ const CITY_RECT := Rect2(-146.0, -116.0, 292.0, 232.0)
 
 
 func setup(city: Node, p) -> void:
+	if "--covertest" in OS.get_cmdline_user_args():
+		get_tree().create_timer(25.0).timeout.connect(_cover_test)
 	player = p
 	city_node = city
 	world_node = get_parent().get_node_or_null("World")
@@ -1250,7 +1252,7 @@ func _sees(z, d: float, lit := false) -> bool:
 
 
 func _wall_between(z, pp: Vector3) -> bool:
-	var q := PhysicsRayQueryParameters3D.create(z.position + Vector3(0, 1.5, 0), pp + Vector3(0, 1.4, 0), 1)
+	var q := PhysicsRayQueryParameters3D.create(z.position + Vector3(0, 1.5, 0), pp + Vector3(0, player.seen_height(), 0), 1)
 	q.exclude = [player.get_rid()]
 	return not get_world_3d().direct_space_state.intersect_ray(q).is_empty()
 
@@ -1283,3 +1285,38 @@ func _separate(px: float, pz: float, plv := 0) -> void:
 		var de := sqrt(ex * ex + ez * ez)
 		if de < 0.75 and de > 1e-4:  # not inside your body
 			_move(a, ex / de * (0.75 - de), ez / de * (0.75 - de))
+
+
+## Test hook (--covertest): a waist-high crate (1.1 m) between you and a zombie 6 m off.
+## Standing it sees you; crouched behind the crate it does not; aiming over it, it does.
+func _cover_test() -> void:
+	var f: Vector3 = player.facing_dir()
+	var p: Vector3 = player.global_position
+	var crate := StaticBody3D.new()
+	var cs := CollisionShape3D.new()
+	var bx := BoxShape3D.new()
+	bx.size = Vector3(2.0, 1.1, 0.6)
+	cs.shape = bx
+	crate.add_child(cs)
+	var mi := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = bx.size
+	mi.mesh = bm
+	crate.add_child(mi)
+	get_tree().current_scene.add_child(crate)
+	crate.global_position = p + f * 0.75 + Vector3(0, 0.55, 0)
+	crate.look_at(crate.global_position + f, Vector3.UP)
+	var zpos: Vector3 = p + f * 6.0
+	var fake := {"position": zpos, "rot": atan2(-f.x, -f.z), "chasing": true, "mem_t": 1.0}
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	player.force_aim = false
+	print("COVER standing: in cover %s, zombie sees you %s" % [player.in_cover, not _wall_between(fake, player.global_position)])
+	Input.action_press("sneak")
+	await get_tree().create_timer(0.6).timeout
+	print("COVER crouched behind the crate: in cover %s, zombie sees you %s" % [player.in_cover, not _wall_between(fake, player.global_position)])
+	player.force_aim = true
+	await get_tree().create_timer(0.6).timeout
+	print("COVER aiming over it: peeking %s, zombie sees you %s" % [player.peeking(), not _wall_between(fake, player.global_position)])
+	Input.action_release("sneak")
+	get_tree().quit()

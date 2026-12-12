@@ -182,6 +182,8 @@ func _process(_dt: float) -> void:
 			bad.append(["Soaked", ""])
 		if player.winded:
 			bad.append(["Out of breath", ""])
+		if player.in_cover:
+			bad.append(["Rising to shoot" if player.peeking() else "In cover", ""])
 		modern.tick(player if player.alive else null, bad, vp)
 		var ck = sv.clock
 		clock_line.position = Vector2(vp.x / 2.0 - 350.0, 12.0)
