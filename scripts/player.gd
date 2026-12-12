@@ -6,6 +6,7 @@ extends CharacterBody3D
 ## second, Space jumps. Right mouse aims (the camera closes in over the right
 ## shoulder); click swings or shoots; Q or the wheel switches weapon; R reloads.
 
+const LK := preload("res://scripts/look.gd")
 const SENS := 0.0025
 const WALK := 4.5
 const SPRINT := 7.0
@@ -36,6 +37,10 @@ var water := 100.0
 var surv = preload("res://scripts/survival.gd").new()  # food, water, rest, cold, infection (stage 7)
 var moving_now := false
 var bot := "--bot" in OS.get_cmdline_user_args()
+var look := {}        # your survivor's look (look.gd); empty: plain Remy (tests)
+var shield_t := 0.0   # just got up again: nothing bites for 5 s
+var death_t := 0.0
+var last_dress: Array = []
 var sprinting_now := false
 var cam_yaw: Node3D
 var cam_pitch: Node3D
@@ -60,6 +65,10 @@ func _ready() -> void:
 	model = Node3D.new()
 	add_child(model)
 	body = preload("res://scripts/character.gd").new()
+	if not look.is_empty():
+		body.model_path = LK.model_path(look)
+		body.height = LK.body_of(look).h
+		body.hip_ref = 209.15
 	model.add_child(body)
 
 	cam_yaw = Node3D.new()
@@ -92,9 +101,14 @@ func _ready() -> void:
 	weapons.player = self
 	add_child(weapons)
 	add_child(surv)
-	# Your own clothes (a T-shirt, trousers and sneakers: a little warmth).
-	inv.worn = {"top": "top_8", "bottom": "bottom_0", "shoes": "shoes_2"}
-	# A new survivor (player.js respawn): the old backpack, a map and a baseball bat in hand.
+	# Your own clothes (a T-shirt, trousers and sneakers in your look's colours: a little warmth).
+	var lk: Dictionary = LK.DEFAULT if look.is_empty() else look
+	inv.worn = {"top": "top_%d" % int(lk.top), "bottom": "bottom_%d" % int(lk.bottom), "shoes": "shoes_%d" % int(lk.shoes)}
+	if not look.is_empty():
+		LK.apply(body, look)
+		inv.changed.connect(_dress)
+	# A new survivor (player.js respawn): the old backpack and a baseball bat in hand
+	# (new_survivor adds the background's things and the map; a save replaces it all).
 	inv.give("map")
 	weapons.give("bat")
 	weapons.hold("bat")
@@ -132,8 +146,8 @@ func _unhandled_input(e: InputEvent) -> void:
 	if e.is_action_pressed("flashlight"):
 		torch.visible = not torch.visible
 	if not alive:
-		if e is InputEventKey and e.pressed and e.keycode == KEY_ENTER:
-			get_tree().reload_current_scene()
+		if e is InputEventKey and e.pressed and e.keycode == KEY_ENTER and death_t > 3.5:
+			revive()
 		return
 	if grabbed and not e.is_echo():
 		for a in ["move_forward", "move_back", "move_left", "move_right"]:
@@ -160,6 +174,61 @@ func _unhandled_input(e: InputEvent) -> void:
 		settle = 0.2
 
 
+## What you wear shows: a worn top, trousers, shoes or hat changes your look's colours.
+func _dress() -> void:
+	var l := look.duplicate()
+	for slot in inv.worn:
+		var w: Dictionary = preload("res://scripts/items.gd").item(inv.worn[slot]).get("wear", {})
+		if w.has("color") and slot in ["top", "bottom", "shoes"]:
+			l[slot] = int(w.color)
+		if slot == "hat":
+			l.hat = int(w.get("hat", 0))
+			l.hatc = int(w.get("color", 0))
+	if not inv.worn.has("hat"):
+		l.hat = 0
+	var k := LK.code(l)
+	if k != last_dress:
+		last_dress = k
+		LK.apply(body, l)
+		var net := get_tree().get_first_node_in_group("net")
+		if net:
+			net.look = k
+
+
+## A new survivor: the background's things (look.js applyPersona) and a map.
+func new_survivor(persona: String) -> void:
+	var p: Dictionary = LK.PERSONAS.get(persona, LK.PERSONAS.survivor)
+	for it in p.items:
+		inv.give(it[0], it[1])
+	if inv.count("map") <= 0:
+		inv.give("map")
+
+
+## Back on your feet where you fell, everything still with you (the browser
+## game, 3 Dec: "everyone respawns where he died, everything saved"); the dead
+## right there are gone and nothing bites you for 5 seconds.
+func revive() -> void:
+	var zm := get_tree().get_first_node_in_group("zombies")
+	if zm:
+		zm.clear_near(global_position, 18.0)
+	hp = 100.0
+	food = maxf(food, 50.0)
+	water = maxf(water, 50.0)
+	stamina = 100.0
+	surv.energy = maxf(surv.energy, 50.0)
+	surv.temp = 37.0
+	surv.wet = 0.0
+	surv.infection = {}
+	surv.froze = false
+	surv.turned = false
+	winded = false
+	grabbed = false
+	alive = true
+	shield_t = 5.0
+	body.once = ""
+	body.play("Idle")
+
+
 ## Turn the body to where the camera looks at once (a swing or a shot goes there).
 func face_aim() -> void:
 	model.rotation.y = yaw
@@ -177,7 +246,7 @@ func kick(k: float) -> void:
 
 ## Zombie bites (stage 5) call this: armour softens it, and it may infect you.
 func take_damage(n: float) -> void:
-	if not alive:
+	if not alive or shield_t > 0.0:
 		return
 	hurt_t = 0.4
 	surv.bitten()
@@ -271,6 +340,11 @@ func _animate() -> void:
 
 func _process(dt: float) -> void:
 	settle -= dt
+	shield_t -= dt
+	if not alive:
+		death_t += dt
+	else:
+		death_t = 0.0
 	hurt_t -= dt
 	cam_yaw.rotation.y = yaw
 	cam_pitch.rotation.x = pitch

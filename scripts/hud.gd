@@ -150,7 +150,7 @@ func _process(_dt: float) -> void:
 			if zm and zm.held != null:
 				bars.text += "\nGRABBED! Tap W A S D to break free  %d / %d" % [zm.held.got, zm.held.need]
 		if not player.alive:
-			bars.text = ("YOU FROZE TO DEATH." if player.surv.froze else ("THE BITE TOOK YOU. YOU TURNED." if player.surv.turned else "YOU DIED.")) + "  Press Enter to try again"
+			bars.text = ("YOU FROZE TO DEATH." if player.surv.froze else ("THE BITE TOOK YOU. YOU TURNED." if player.surv.turned else "YOU DIED.")) + ("  Press Enter to get up again" if player.death_t > 3.5 else "")
 		weapon.text = player.weapons.hud_line()
 		prompt.position = Vector2(vp.x / 2.0 - 300.0, vp.y * 0.62)
 		prompt.text = ""

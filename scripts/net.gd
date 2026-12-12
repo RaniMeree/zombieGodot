@@ -183,6 +183,8 @@ func _on_state(m: Dictionary) -> void:
 	o.h = float(m.get("h", 100))
 	o.cr = bool(m.get("cr", false))
 	o.c = bool(m.get("c", false))
+	if m.get("k") is Array and m.k != o.get("k", []):
+		_dress(o, m.k)
 	var wp: String = str(m.get("wp", "")) if m.has("wp") else ""
 	if wp != o.wp:
 		o.wp = wp
@@ -220,6 +222,27 @@ func _make(oid: int, n: String) -> Dictionary:
 	others[oid] = o
 	_tag(o)
 	return o
+
+
+## Another survivor's look (look.gd): their body, colours and hat.
+func _dress(o: Dictionary, k: Array) -> void:
+	var L := preload("res://scripts/look.gd")
+	o.k = k.duplicate()
+	var l := L.from_code(k)
+	var mp := L.model_path(l)
+	if o.body.model_path != mp:
+		var y: float = o.body.rotation.y
+		o.body.queue_free()
+		var b = preload("res://scripts/character.gd").new()
+		b.model_path = mp
+		b.height = L.body_of(l).h
+		b.hip_ref = 209.15
+		o.root.add_child(b)
+		b.rotation.y = y
+		o.body = b
+		o.held = null
+		_held(o)
+	L.apply(o.body, l)
 
 
 func _tag(o: Dictionary) -> void:

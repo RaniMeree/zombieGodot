@@ -21,7 +21,12 @@ var loops: Array = LOOPS
 var ref_clip := "p_idle"
 var height := 1.78
 var with_hand := true
-var tint := Color(1, 1, 1, 0)  # alpha > 0: the skin is shaded towards this colour (a uniform)
+var tint := Color(1, 1, 1, 0)
+# The other survivor bodies (look.gd) have their own bone prefixes (mixamorig7...)
+# and helper copies of some bones (Hips_2, children of Hips) that are left alone.
+# hip_ref: Remy's hip height at rest; other bodies scale the hip motion to theirs.
+var hip_ref := 0.0
+var _names := {}  # canonical bone name -> [bone names in this skeleton]  # alpha > 0: the skin is shaded towards this colour (a uniform)
 
 # One converted clip library per model and clip set: the first zombie of a kind
 # pays for the conversion, the rest share it.
@@ -55,6 +60,19 @@ func _ready() -> void:
 					var mat := (base as StandardMaterial3D).duplicate() as StandardMaterial3D
 					mat.albedo_color = mat.albedo_color * Color(tint.r, tint.g, tint.b).lerp(Color.WHITE, 1.0 - tint.a)
 					mi.set_surface_override_material(s, mat)
+	var re := RegEx.create_from_string("^mixamorig\\d*")
+	var re2 := RegEx.create_from_string("_\\d+$")
+	for b in range(skel.get_bone_count()):
+		var bn := skel.get_bone_name(b)
+		if re2.search(bn):
+			continue  # Hips_2 and the like: helper copies under the real bone, left alone
+		var canon := re.sub(bn, "mixamorig")
+		if not _names.has(canon):
+			_names[canon] = []
+		_names[canon].append(bn)
+	var hip_s := 1.0
+	if hip_ref > 0.0 and _names.has("mixamorigHips"):
+		hip_s = skel.get_bone_rest(skel.find_bone(_names["mixamorigHips"][0])).origin.y / hip_ref
 	anim = AnimationPlayer.new()
 	body.add_child(anim)
 	var skel_path := String(body.get_path_to(skel))
@@ -68,12 +86,12 @@ func _ready() -> void:
 				continue
 			var new_rig := _is_new_rig(src)
 			var k := idle_y / _hips_mean_y(src) if new_rig else 1.0
-			lib.add_animation(clip, _convert(src, skel_path, k, clip in loops))
+			lib.add_animation(clip, _convert(src, skel_path, k, clip in loops, hip_s))
 		_libs[key] = lib
 	anim.add_animation_library("", _libs[key])
 	if with_hand:
 		hand = BoneAttachment3D.new()
-		hand.bone_name = "mixamorigRightHand"
+		hand.bone_name = bone_for("mixamorigRightHand")
 		skel.add_child(hand)
 	anim.animation_finished.connect(func(_n): once = "")
 	play("Idle")
@@ -108,33 +126,41 @@ func _hips_mean_y(a: Animation) -> float:
 	return 1.0
 
 
-func _convert(src: Animation, skel_path: String, hip_k: float, loop: bool) -> Animation:
+## This skeleton's bone for a canonical Mixamo name ("mixamorigHead").
+func bone_for(canon: String) -> String:
+	return _names[canon][0] if _names.has(canon) else canon
+
+
+func _convert(src: Animation, skel_path: String, hip_k: float, loop: bool, hip_s := 1.0) -> Animation:
 	var a := Animation.new()
 	a.length = src.length
 	a.loop_mode = Animation.LOOP_LINEAR if loop else Animation.LOOP_NONE
 	for t in range(src.get_track_count()):
 		var ty := src.track_get_type(t)
 		var bone := _bone(String(src.track_get_path(t)))
-		if skel.find_bone(bone) < 0:
+		var targets: Array = _names.get(bone, [])
+		if targets.is_empty():
 			continue
 		if ty == Animation.TYPE_ROTATION_3D:
-			var nt := a.add_track(ty)
-			a.track_set_path(nt, skel_path + ":" + bone)
-			for i in range(src.track_get_key_count(t)):
-				a.rotation_track_insert_key(nt, src.track_get_key_time(t, i), src.track_get_key_value(t, i))
+			for tb in targets:
+				var nt := a.add_track(ty)
+				a.track_set_path(nt, skel_path + ":" + tb)
+				for i in range(src.track_get_key_count(t)):
+					a.rotation_track_insert_key(nt, src.track_get_key_time(t, i), src.track_get_key_value(t, i))
 		elif ty == Animation.TYPE_POSITION_3D and bone == "mixamorigHips":
 			# In place: keep the bob and sway, drop the drift across the clip.
 			var n := src.track_get_key_count(t)
 			var first: Vector3 = src.track_get_key_value(t, 0)
 			var last: Vector3 = src.track_get_key_value(t, n - 1)
-			var nt := a.add_track(ty)
-			a.track_set_path(nt, skel_path + ":" + bone)
-			for i in range(n):
-				var tm := src.track_get_key_time(t, i)
-				var f := tm / maxf(src.length, 0.001)
-				var v: Vector3 = src.track_get_key_value(t, i)
-				var drift := first.lerp(last, f)
-				a.position_track_insert_key(nt, tm, Vector3(v.x - drift.x, v.y * hip_k, v.z - drift.z))
+			for tb in targets:
+				var nt := a.add_track(ty)
+				a.track_set_path(nt, skel_path + ":" + tb)
+				for i in range(n):
+					var tm := src.track_get_key_time(t, i)
+					var f := tm / maxf(src.length, 0.001)
+					var v: Vector3 = src.track_get_key_value(t, i)
+					var drift := first.lerp(last, f)
+					a.position_track_insert_key(nt, tm, Vector3(v.x - drift.x, v.y * hip_k, v.z - drift.z) * hip_s)
 	return a
 
 

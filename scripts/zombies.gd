@@ -88,6 +88,18 @@ func setup(city: Node, p) -> void:
 	print("Zombies: %d" % list.size())
 
 
+## You got up again where you fell: the dead right there are gone.
+func clear_near(at: Vector3, r: float) -> void:
+	if held != null:
+		_free("revive")
+	for i in range(list.size() - 1, -1, -1):
+		var z = list[i]
+		if z.position.distance_to(at) < r:
+			z.drop_body()
+			list.remove_at(i)
+			z.queue_free()
+
+
 ## Sunset: the sleepers pour out into the streets and fresh ones come out
 ## round you (more as the days go by).
 func on_nightfall(day_no: int) -> void:

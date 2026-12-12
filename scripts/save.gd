@@ -1,0 +1,95 @@
+extends Node
+## Your survivor, kept on this computer (the browser game's save.js keeps it
+## with your account; the Godot game only writes locally until it joins the
+## real server): the backpack, what you wear and hold, the weapons' wear and
+## rounds, health and needs, the infection, where you are and the time of day.
+## Saved every 30 seconds and when you close the game.
+
+const EVERY := 30.0
+
+var player
+var clock
+var file := "user://survivor.json"
+var t := EVERY
+
+
+func setup(p, c, account: String) -> void:
+	player = p
+	clock = c
+	if account != "":
+		file = "user://survivor_%s.json" % account.substr(0, 8)
+
+
+func exists() -> bool:
+	return FileAccess.file_exists(file)
+
+
+func load_into() -> bool:
+	if not exists():
+		return false
+	var d = JSON.parse_string(FileAccess.get_file_as_string(file))
+	if not d is Dictionary:
+		return false
+	var inv = player.inv
+	inv.items.clear()
+	for id in d.get("items", {}):
+		inv.items[id] = int(d.items[id])
+	inv.bag = str(d.get("bag", "oldbag"))
+	inv.worn = d.get("worn", {})
+	var w = player.weapons
+	w.wear = {}
+	for id in d.get("wear", {}):
+		w.wear[id] = int(d.wear[id])
+	w.loaded = {}
+	for id in d.get("loaded", {}):
+		w.loaded[id] = int(d.loaded[id])
+	var s = player.surv
+	player.hp = float(d.get("hp", 100))
+	player.food = float(d.get("food", 100))
+	player.water = float(d.get("water", 100))
+	s.energy = float(d.get("energy", 100))
+	s.temp = float(d.get("temp", 37))
+	s.wet = float(d.get("wet", 0))
+	if d.has("clock"):
+		clock.t = float(d.clock)
+	var inf: Dictionary = d.get("infection", {})
+	if not inf.is_empty():
+		s.infection = {"at": clock.t - float(inf.ago), "extra": int(inf.extra)}
+	if d.has("pos"):
+		player.position = Vector3(d.pos[0], d.pos[1] + 0.3, d.pos[2])
+		player.yaw = float(d.get("yaw", player.yaw))
+	inv.changed.emit()
+	w.hold(str(d.get("hold", "fists")) if player.inv.count(str(d.get("hold", ""))) > 0 else "fists")
+	return true
+
+
+func write() -> void:
+	if player == null or not player.alive or not player.is_inside_tree():
+		return
+	var s = player.surv
+	var p: Vector3 = player.global_position
+	var d := {
+		"v": 1, "items": player.inv.items, "bag": player.inv.bag, "worn": player.inv.worn,
+		"hold": player.weapons.current, "wear": player.weapons.wear, "loaded": player.weapons.loaded,
+		"hp": player.hp, "food": player.food, "water": player.water, "energy": s.energy, "temp": s.temp, "wet": s.wet,
+		"clock": clock.t, "pos": [p.x, p.y, p.z], "yaw": player.yaw,
+		"infection": {} if s.infection.is_empty() else {"ago": clock.t - float(s.infection.at), "extra": s.infection.extra},
+	}
+	var f := FileAccess.open(file + ".tmp", FileAccess.WRITE)
+	if f == null:
+		return
+	f.store_string(JSON.stringify(d))
+	f.close()
+	DirAccess.rename_absolute(ProjectSettings.globalize_path(file + ".tmp"), ProjectSettings.globalize_path(file))
+
+
+func _process(dt: float) -> void:
+	t -= dt
+	if t <= 0.0:
+		t = EVERY
+		write()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_PREDELETE:
+		write()

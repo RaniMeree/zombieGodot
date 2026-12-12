@@ -13,6 +13,8 @@ var rain
 var street_lights: Array = []
 var wx_light := 1.0
 var zm
+var player_start := Vector3(-120.0, 0.0, 0.0)
+const TESTS := ["--shot", "--pose", "--ztest", "--loottest", "--survtest", "--nettest", "--looktest", "--bot", "--skipmenu"]
 
 
 func _ready() -> void:
@@ -38,7 +40,21 @@ func _ready() -> void:
 	if "--bench" in args:
 		add_child(preload("res://scripts/bench.gd").new())
 	else:
+		# The start screen (sign in, your survivor), unless a test runs.
+		var profile := {}
+		var testing := false
+		for a in args:
+			if a in TESTS:
+				testing = true
+		if not testing:
+			var menu := preload("res://scripts/menu.gd").new()
+			add_child(menu)
+			if "--menutest" in args:
+				add_child(preload("res://scripts/menu_test.gd").new())
+			profile = await menu.done
 		var player := preload("res://scripts/player.gd").new()
+		if profile.has("name"):
+			player.look = profile
 		player.position = Vector3(-120.0, 0.5, 0.0)
 		player.yaw = -PI / 2.0
 		for a in args:
@@ -49,8 +65,20 @@ func _ready() -> void:
 				player.yaw = sp[1]
 		add_child(player)
 		player.surv.setup(player, clock, city)
+		var sv := preload("res://scripts/save.gd").new()
+		sv.add_to_group("save")
+		add_child(sv)
+		sv.setup(player, clock, str(profile.get("account", "")))
+		if not testing:
+			if not sv.load_into():
+				player.new_survivor(str(profile.get("persona", "survivor")))
 		var net := preload("res://scripts/net.gd").new()
 		net.player = player
+		if profile.has("name"):
+			net.my_name = str(profile.name)
+			net.look = preload("res://scripts/look.gd").code(profile)
+		elif "--bot" in args:
+			net.look = [3, 4, 5, 2, 8, 2, 6, 8]  # the test bot: Adam in a beanie
 		add_child(net)
 		var soc := preload("res://scripts/social.gd").new()
 		soc.player = player
@@ -85,6 +113,8 @@ func _ready() -> void:
 		add_child(bp)
 		if "--survtest" in args:
 			add_child(preload("res://scripts/surv_test.gd").new())
+		if "--looktest" in args:
+			add_child(preload("res://scripts/look_test.gd").new())
 		if "--loottest" in args:
 			add_child(preload("res://scripts/loot_test.gd").new())
 
