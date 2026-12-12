@@ -16,3 +16,6 @@ All from Sketchfab, CC BY 4.0:
 - "Rabbit Rigged" by FourthGreen
 - "Chick Baby Chicken Bird" by Rukh3D
 - "Animated Wolf Scene" by Roo
+
+## Statue
+- `props/statue/`: "Gothic Statue" from Poly Haven (polyhaven.com), CC0.
