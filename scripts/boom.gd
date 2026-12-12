@@ -686,33 +686,78 @@ func _tank_node(t: Dictionary) -> void:
 	n.t = t
 	n.add_to_group("hittable")
 	n.position = t.pos
-	var body := MeshInstance3D.new()
-	var cm := CylinderMesh.new()
-	cm.top_radius = 0.22
-	cm.bottom_radius = 0.22
-	cm.height = 0.75
-	body.mesh = cm
-	body.material_override = _m(Color("#d8d4c8"))
-	body.position.y = 0.42
-	n.add_child(body)
-	var top := MeshInstance3D.new()
-	var sm := SphereMesh.new()
-	sm.radius = 0.22
-	sm.height = 0.44
-	sm.is_hemisphere = true
-	top.mesh = sm
-	top.material_override = body.material_override
-	top.position.y = 0.8
-	n.add_child(top)
-	var valve := MeshInstance3D.new()
-	var vm := CylinderMesh.new()
-	vm.top_radius = 0.05
-	vm.bottom_radius = 0.05
-	vm.height = 0.1
-	valve.mesh = vm
-	valve.material_override = _m(Color("#3a3e42"))
-	valve.position.y = 1.0
-	n.add_child(valve)
+	# A real propane cylinder (a backyard grill's): a painted steel body with domed
+	# ends, a ring foot, a protective collar round the valve with hand holes, the
+	# valve and its handwheel, a printed warning band, scuffs and rust.
+	var paint: Color = [Color(0.86, 0.85, 0.8), Color(0.62, 0.12, 0.1), Color(0.18, 0.3, 0.52), Color(0.7, 0.68, 0.62)][absi(hash(t.key)) % 4]
+	var body_m := StandardMaterial3D.new()
+	body_m.albedo_color = paint
+	body_m.roughness = 0.45
+	body_m.metallic = 0.25
+	var steel := _m(Color(0.45, 0.46, 0.47))
+	steel.metallic = 0.8
+	steel.roughness = 0.4
+	var brass := StandardMaterial3D.new()
+	brass.albedo_color = Color(0.72, 0.56, 0.25)
+	brass.metallic = 0.9
+	brass.roughness = 0.35
+	var band := StandardMaterial3D.new()
+	band.albedo_color = Color(0.92, 0.75, 0.15)
+	band.roughness = 0.6
+	var rust := StandardMaterial3D.new()
+	rust.albedo_color = Color(0.36, 0.2, 0.1)
+	rust.roughness = 0.95
+	var add := func(mesh: Mesh, mat: Material, at: Vector3, rot := Vector3.ZERO) -> void:
+		var mi := MeshInstance3D.new()
+		mi.mesh = mesh
+		mi.material_override = mat
+		mi.position = at
+		mi.rotation = rot
+		n.add_child(mi)
+	var cyl := func(r_top: float, r_bot: float, h: float, segs := 28) -> CylinderMesh:
+		var c := CylinderMesh.new()
+		c.top_radius = r_top
+		c.bottom_radius = r_bot
+		c.height = h
+		c.radial_segments = segs
+		c.rings = 1
+		return c
+	add.call(cyl.call(0.2, 0.2, 0.1), steel, Vector3(0, 0.05, 0))          # the ring foot
+	add.call(cyl.call(0.22, 0.22, 0.56), body_m, Vector3(0, 0.42, 0))      # the body
+	var dome := SphereMesh.new()
+	dome.radius = 0.22
+	dome.height = 0.44
+	dome.radial_segments = 28
+	dome.rings = 10
+	add.call(dome, body_m, Vector3(0, 0.7, 0), Vector3.ZERO)                # the top end
+	var dome2 := SphereMesh.new()
+	dome2.radius = 0.22
+	dome2.height = 0.2
+	dome2.radial_segments = 28
+	dome2.rings = 6
+	add.call(dome2, body_m, Vector3(0, 0.14, 0))                           # the bottom end
+	add.call(cyl.call(0.223, 0.223, 0.09), band, Vector3(0, 0.55, 0))      # the warning band
+	add.call(cyl.call(0.2215, 0.2215, 0.02), rust, Vector3(0, 0.15, 0))    # rust where the foot meets it
+	# the collar: a steel ring standing up round the valve, with two hand holes
+	for i in range(14):
+		var a := TAU * i / 14.0
+		if i == 0 or i == 7:
+			continue  # the hand holes
+		add.call(cyl.call(0.03, 0.03, 0.16, 6), steel, Vector3(cos(a) * 0.12, 0.98, sin(a) * 0.12))
+	var rim := TorusMesh.new()
+	rim.inner_radius = 0.105
+	rim.outer_radius = 0.135
+	rim.rings = 24
+	rim.ring_segments = 6
+	add.call(rim, steel, Vector3(0, 1.06, 0))
+	add.call(cyl.call(0.025, 0.03, 0.1, 10), brass, Vector3(0, 0.95, 0))   # the valve
+	add.call(cyl.call(0.012, 0.012, 0.08, 8), brass, Vector3(0.05, 0.97, 0), Vector3(0, 0, PI / 2.0))  # the outlet
+	var wheel := TorusMesh.new()
+	wheel.inner_radius = 0.035
+	wheel.outer_radius = 0.05
+	wheel.rings = 16
+	wheel.ring_segments = 6
+	add.call(wheel, _m(Color(0.1, 0.1, 0.1)), Vector3(0, 1.01, 0))        # the handwheel
 	var sb := StaticBody3D.new()
 	var cs := CollisionShape3D.new()
 	var sh := CylinderShape3D.new()
