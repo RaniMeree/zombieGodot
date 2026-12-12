@@ -249,6 +249,7 @@ func use(r: Dictionary, s: Array, up: bool, pick := -1) -> void:
 		return
 	var d := _spot(r, to, lift)
 	if d.is_empty():
+		_say("No way %s from here" % ("up" if to > lv else "down"))
 		return
 	var dest: Vector3 = world.to_global(Vector3(float(d[1]), WT.floor_y(to) + 0.05, float(d[2])))
 	var chasers := _chasers(lv)

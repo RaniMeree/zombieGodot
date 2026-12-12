@@ -267,7 +267,9 @@ func hint() -> String:
 		return "Wedged shut from inside: no way in here"
 	if not w.boards.is_empty():
 		return "Window boarded %d/%d   E   pry off%s" % [w.boards.size(), MAX_BOARDS, "   B   add board" if w.boards.size() < MAX_BOARDS else ""]
-	return ("Broken window" if w.broken else "Window") + "   B   board it up"
+	if is_open(w):
+		return "E   Climb through the broken window   B   board it up"
+	return ("Broken window" if w.broken else "Window   (break the glass to climb through)") + "   B   board it up"
 
 
 func _remove_board(w: Dictionary) -> void:
@@ -322,6 +324,9 @@ func _input(e: InputEvent) -> void:
 	if (e as InputEventKey).keycode == KEY_B:
 		get_viewport().set_input_as_handled()
 		board_up(w)
+	elif e.is_action_pressed("interact") and is_open(w) and player.in_car == null:
+		get_viewport().set_input_as_handled()
+		climb_through(w)
 	elif e.is_action_pressed("interact") and not w.boards.is_empty() and not w.nailed:
 		get_viewport().set_input_as_handled()
 		_start("Prying off a board", 0.7 if player.inv.count("crowbar") > 0 else 2.0, func():
@@ -374,7 +379,7 @@ func on_ray(start: Vector3, dir: Vector3, max_t: float) -> int:
 			if absf(dn) < 0.01:
 				continue
 			var tt: float = (w.pos - start).dot(nv) / dn
-			if tt < 0.0 or tt > max_t + 0.1:
+			if tt < 0.0 or tt > max_t + 0.5:  # the wall behind the pane may stop the ray a little short
 				continue
 			var hp: Vector3 = start + dir * tt
 			if absf((hp - w.pos).dot(_dir(w))) > float(w.w) / 2.0 or absf(hp.y - w.pos.y) > (Y1 - Y0) / 2.0 + 0.05:
@@ -394,3 +399,25 @@ func in_swing(at: Vector3, fwd: Vector3, reach: float) -> bool:
 		return false
 	shatter(w)
 	return true
+
+
+## Over the sill of a broken window to the other side (careful of the glass).
+func climb_through(w: Dictionary) -> void:
+	var p: Vector3 = player.global_position
+	var s: Array = _seg(p, w)
+	var lim: float = float(w.w) / 2.0 - 0.3
+	var along := clampf(s[1], -lim, lim)
+	var side := -signf(s[2]) if s[2] != 0.0 else 1.0
+	var sill: float = w.pos.y - (Y1 - Y0) / 2.0
+	var n := _n(w)
+	var d := _dir(w)
+	var a: Vector3 = w.pos + d * along + n * (-side * 0.45)
+	var mid: Vector3 = w.pos + d * along
+	var b: Vector3 = w.pos + d * along + n * (side * 0.7)
+	var path := PackedVector3Array([p, Vector3(a.x, p.y, a.z), Vector3(mid.x, sill + 0.15, mid.z), Vector3(b.x, p.y, b.z)])
+	player.body.play_once("Vault", 1.0)
+	player.climb(path, 1.3, func():
+		player.velocity = Vector3.ZERO
+		if randf() < 0.25:
+			player.lose(4.0)
+			_say("You cut yourself on the glass"))

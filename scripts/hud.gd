@@ -12,6 +12,7 @@ var notes: Array = []   # [text, time left]
 var seen_inv := {}
 var clock_line: Label
 var fever: TextureRect
+var scope: Control  # the sniper scope's lens and crosshair (scope.gd)
 var grab_box: VBoxContainer  # held by one of the dead: the big warning and how far you are from tearing free
 var grab_text: Label
 var grab_bar: ProgressBar
@@ -59,6 +60,9 @@ func _ready() -> void:
 	fever.modulate.a = 0.0
 	add_child(fever)
 	move_child(fever, 0)
+	scope = preload("res://scripts/scope.gd").new()
+	scope.visible = false
+	add_child(scope)
 	grab_box = VBoxContainer.new()
 	grab_box.set_anchors_preset(Control.PRESET_CENTER)
 	grab_box.position = Vector2(-260, 40)
@@ -150,6 +154,10 @@ func _process(_dt: float) -> void:
 		get_viewport().get_texture().get_image().save_png(ProjectSettings.globalize_path("res://shots/player_view.png"))
 		get_tree().quit()
 	dot.visible = player != null and player.aiming
+	var scoped: bool = player != null and player.aiming and player.weapons.DATA.get(player.weapons.current, {}).get("gun", {}).get("scope", false) and player.cam.fov < 25.0
+	scope.visible = scoped
+	if player != null and player.body != null:
+		player.body.visible = not scoped  # looking down the scope: your own head is not in the way
 	var vp := get_viewport().get_visible_rect().size
 	bars.position = Vector2(20, vp.y - 90)
 	weapon.position = Vector2(vp.x - 420, vp.y - 90)
@@ -192,7 +200,7 @@ func _process(_dt: float) -> void:
 		if not player.alive:
 			bars.text = ("YOU FROZE TO DEATH." if player.surv.froze else ("THE BITE TOOK YOU. YOU TURNED." if player.surv.turned else "YOU DIED.")) + ("  Press Enter to get up again" if player.death_t > 3.5 else "")
 		weapon.text = player.weapons.hud_line()
-		dot.visible = player.alive and player.in_car == null  # always on: what it points at is what E picks
+		dot.visible = player.alive and player.in_car == null and not scope.visible  # always on: what it points at is what E picks
 		prompt.position = Vector2(vp.x / 2.0 - 300.0, vp.y * 0.62)
 		prompt.text = ""
 		var lt := get_tree().get_first_node_in_group("loot")

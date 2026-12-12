@@ -623,6 +623,9 @@ func _input(e: InputEvent) -> void:
 	if bp and bp.visible:
 		return
 	if e.is_action_pressed("interact"):
+		var fl := get_tree().get_first_node_in_group("floors")
+		if fl and not fl.spot_here().is_empty():
+			return  # standing at the stairs: E is for the stairs (floors.gd), not the door beside them
 		var d = nearest()
 		if d != null:
 			get_viewport().set_input_as_handled()
