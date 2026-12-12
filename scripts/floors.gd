@@ -195,7 +195,7 @@ func hint() -> String:
 	var r: Dictionary = h[0]
 	var lv := int(h[1][0])
 	if int(h[1][3]) == 1:
-		return "E   Lift up   Shift+E   down"
+		return "E   Lift (pick a floor)"
 	if lv == 0:
 		return "E   Up the stairs" + ("" if r.label == "" else "  (" + r.label + ")")
 	return "E   Down" + ("   Shift+E   Up" if lv < int(r.reach) and int(r.hop) == 0 else "")
@@ -210,6 +210,9 @@ func _input(e: InputEvent) -> void:
 	if h.is_empty():
 		return
 	get_viewport().set_input_as_handled()
+	if int(h[1][3]) == 1:
+		_lift_menu(h[0], h[1])
+		return
 	use(h[0], h[1], Input.is_key_pressed(KEY_SHIFT))
 
 
@@ -226,7 +229,7 @@ func _spot(r: Dictionary, lv: int, lift: bool) -> Array:
 
 
 ## Take the stairs (main.js useStairs).
-func use(r: Dictionary, s: Array, up: bool) -> void:
+func use(r: Dictionary, s: Array, up: bool, pick := -1) -> void:
 	var lv := int(s[0])
 	var lift := int(s[3]) == 1
 	if lv == 0 and bool(r.sealed) and not _inside(r, _here()):
@@ -237,6 +240,8 @@ func use(r: Dictionary, s: Array, up: bool) -> void:
 	elif lv == 0:
 		up = true
 	var to := (0 if lv > 0 else int(r.hop)) if int(r.hop) > 0 else (lv + 1 if up else lv - 1)
+	if pick >= 0:
+		to = pick
 	if to < 0:
 		return
 	if to > lv and to > int(r.reach):
@@ -246,9 +251,11 @@ func use(r: Dictionary, s: Array, up: bool) -> void:
 	if d.is_empty():
 		return
 	var dest: Vector3 = world.to_global(Vector3(float(d[1]), WT.floor_y(to) + 0.05, float(d[2])))
+	var chasers := _chasers(lv)
 	var arrive := func() -> void:
 		player.global_position = dest
 		player.velocity = Vector3.ZERO
+		_follow(chasers, r, to, dest)
 		_say(str(r.hint) if to > 0 and str(r.hint) != "" else ("%s, floor %d.  E at the stairs: down%s" % [r.label if r.label != "" else "Building", to, ", Shift+E: up" if to < int(r.reach) and int(r.hop) == 0 else ""] if to > 0 else "Back on the street"))
 	var lo := mini(lv, to)
 	var hi := maxi(lv, to)
@@ -309,3 +316,95 @@ func _test() -> void:
 				up += 1
 		print("STAIRS dead upstairs ", up, " you on floor ", zm.player_level())
 	print("STAIRS now at ", q, " level ", level_of(q.y), " on floor ", player.is_on_floor(), " shown ", shown != null)
+
+
+## The dead chasing you close behind (8 m, your floor) come up or down the stairs after you.
+func _chasers(lv: int) -> Array:
+	var out := []
+	var zm := get_tree().get_first_node_in_group("zombies")
+	if zm == null:
+		return out
+	var p: Vector3 = player.global_position
+	for z in zm.list:
+		if z.alive and z.chasing and int(z.lv) == lv and z.position.distance_to(p) < 8.0:
+			out.append(z)
+	return out
+
+
+func _follow(chasers: Array, r: Dictionary, to: int, dest: Vector3) -> void:
+	if chasers.is_empty():
+		return
+	var zm := get_tree().get_first_node_in_group("zombies")
+	var nv = null
+	var home := Rect2()
+	if to > 0 and r.rect != null:
+		var q: Array = r.rect
+		var a: Vector3 = world.to_global(Vector3(float(q[0]), 0.0, float(q[1])))
+		home = Rect2(a.x, a.z, float(q[2]), float(q[3]))
+		var key := "%s_%d" % [r.id, to]
+		if not zm.floor_navs.has(key):
+			zm.spawn_floor(key, to, home, dest.y - 0.05, 0)
+		nv = zm.floor_navs.get(key)
+	var i := 0
+	for z in chasers:
+		i += 1
+		get_tree().create_timer(2.0 + i * 1.2 + randf()).timeout.connect(func():
+			if not is_instance_valid(z) or not z.alive:
+				return
+			z.position = dest + Vector3(randf_range(-0.4, 0.4), 0.0, randf_range(-0.4, 0.4))
+			z.lv = to
+			z.nv = nv
+			z.home = home
+			z.chasing = true)
+
+
+# ---------- the lift: pick a floor ----------
+
+var menu: CanvasLayer = null
+
+
+func _lift_menu(r: Dictionary, s: Array) -> void:
+	if menu != null:
+		_close_menu()
+		return
+	menu = CanvasLayer.new()
+	menu.layer = 20
+	add_child(menu)
+	var panel := PanelContainer.new()
+	panel.set_anchors_preset(Control.PRESET_CENTER)
+	panel.position = Vector2(-110, -160)
+	menu.add_child(panel)
+	var v := VBoxContainer.new()
+	panel.add_child(v)
+	var title := Label.new()
+	title.text = "Lift%s" % ("" if str(r.label) == "" else " - " + str(r.label))
+	v.add_child(title)
+	var here := int(s[0])
+	for k in range(int(r.reach), -1, -1):
+		var b := Button.new()
+		b.text = ("Ground floor" if k == 0 else "Floor %d" % k) + ("   (you are here)" if k == here else "")
+		b.disabled = k == here
+		b.pressed.connect(func():
+			_close_menu()
+			use(r, s, k > here, k))
+		v.add_child(b)
+	var c := Button.new()
+	c.text = "Close (Esc)"
+	c.pressed.connect(_close_menu)
+	v.add_child(c)
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+
+func _close_menu() -> void:
+	if menu:
+		menu.queue_free()
+		menu = null
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+func _unhandled_key_input(e: InputEvent) -> void:
+	if menu != null and e is InputEventKey and e.pressed and (e as InputEventKey).keycode == KEY_ESCAPE:
+		_close_menu()
+		get_viewport().set_input_as_handled()
+	elif menu != null and spot_here().is_empty():
+		_close_menu()
