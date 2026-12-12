@@ -372,6 +372,14 @@ func use(d: Dictionary) -> void:
 	if d.sealed and not d.open:
 		_force(d)
 		return
+	if str(d.get("owner", "")) != "" and not d.open:
+		var hm := get_tree().get_first_node_in_group("homes")
+		var h = hm.by_door.get(d.id) if hm else null
+		if h == null or not (h.rect as Rect2).has_point(Vector2(player.global_position.x, player.global_position.z)):
+			var so := get_tree().get_first_node_in_group("social")
+			if so:
+				so.knock(d)  # someone else's lock: from outside you knock; from inside you just open it
+			return
 	toggle(d)
 
 

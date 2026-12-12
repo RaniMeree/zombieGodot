@@ -97,7 +97,9 @@ func _process(dt: float) -> void:
 		var st: Dictionary = dr.save_state()
 		for id in st:
 			if _near(dr.by_id[id].pos, at):
-				_send("gd" + str(id), st[id])
+				var arr: Array = (st[id] as Array).duplicate()
+				arr.append(str(net.my_name) if int(arr[6]) == 1 else str(dr.by_id[id].get("owner", "")))
+				_send("gd" + str(id), arr)
 	var wn := _sys("windows")
 	if wn:
 		var st: Dictionary = wn.save_state()
@@ -168,8 +170,13 @@ func apply(k: String, v) -> void:
 		"d":
 			var dr := _sys("doors")
 			if dr and v is Array and dr.by_id.has(id):
-				dr.load_state({id: v})
+				var arr: Array = (v as Array).duplicate()
+				var owner: String = str(arr[7]) if arr.size() > 7 else ""
+				if owner != str(net.my_name) and arr.size() > 6:
+					arr[6] = 0  # someone else's lock: not yours
+				dr.load_state({id: arr})
 				var d: Dictionary = dr.by_id[id]
+				d.owner = "" if owner == str(net.my_name) else owner
 				if d.node != null:
 					d.node.queue_free()
 					d.node = null

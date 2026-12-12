@@ -156,7 +156,7 @@ func _send_state(dt: float) -> void:
 	var m := {
 		"t": "s", "x": snappedf(p.x, 0.01), "z": snappedf(p.z, 0.01), "f": snappedf(wrapf(player.model.rotation.y + PI, -PI, PI), 0.01),
 		"lv": 0, "y": snappedf(maxf(0.0, p.y), 0.01), "cr": 1 if player.sneaking else 0, "g": 1 if player.grabbed else 0,
-		"a": a, "ts": 1, "c": false, "hc": hit_count, "n": my_name, "o": "", "v": 0, "h": roundi(player.hp),
+		"a": a, "ts": 1, "c": false, "hc": hit_count, "n": my_name, "o": my_name, "v": 0, "h": roundi(player.hp),
 	}
 	if not look.is_empty():
 		m["k"] = look

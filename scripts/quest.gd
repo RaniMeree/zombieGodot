@@ -270,6 +270,9 @@ func take(q: Dictionary, ok := false, sure := false) -> void:
 	if p.id == "c1_map1" or p.id == "c1_vmap":
 		if player.inv.count("map") <= 0:
 			player.inv.give("map")
+		var mp := get_tree().get_first_node_in_group("map")
+		if mp:  # the torn City half shows the City, the post office's map shows Farm Village
+			mp.learn("B" if p.id == "c1_map1" else "A")
 	_say("%s: taken%s" % [p.name, " (in your journal, J)" if p.kind == "note" else ""])
 
 

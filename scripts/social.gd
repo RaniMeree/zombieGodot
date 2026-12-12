@@ -25,6 +25,8 @@ var mode := "t"
 var typing := false
 var menu: PanelContainer
 var menu_for := 0
+var knocked := {}        # the last knock at your door {k, from, n, at}
+var knock_t := 0
 var invite := {}        # the last team or trade invite {t, from, n, at}
 var tr := {}            # the trade: {with, n, mine, them, me_ok, them_ok, v}
 var trade_box: PanelContainer
@@ -164,6 +166,14 @@ func _on_event2(m: Dictionary) -> void:
 			net.say(int(m.from), str(m.x))
 		"shout":
 			line("%s shouts: %s!" % [m.n, str(m.s).to_upper()], CHAT.s[2])
+		"knock":
+			knocked = {"k": str(m.k), "from": int(m.from), "n": str(m.n), "at": Time.get_ticks_msec()}
+			_thud()
+			flash("%s is knocking at your door. Y  let them in" % m.n)
+		"knockans":
+			flash(("%s opened the door" if m.get("ok", false) else "%s won't open") % m.n)
+		"noanswer":
+			flash("Nobody answers")
 		"team":
 			invite = {"t": "team", "from": int(m.from), "n": str(m.n), "at": Time.get_ticks_msec()}
 			flash("%s wants to team up. Y  accept" % m.n)
@@ -259,7 +269,49 @@ func _unhandled_input(e: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 
 
+func _thud() -> void:
+	var snd := get_tree().get_first_node_in_group("sound")
+	if snd:
+		snd.play("thud", INF, 0.8)
+
+
+## E on someone else's locked door: knock (online only).
+func knock(d: Dictionary) -> void:
+	if not net.online():
+		flash("Locked. Someone else has the key")
+		return
+	if Time.get_ticks_msec() - knock_t < 2000:
+		return
+	knock_t = Time.get_ticks_msec()
+	_thud()
+	net.send({"t": "knock", "ow": str(d.owner), "k": str(d.id)})
+	flash("You knock on the door...")
+
+
+func _let_in() -> void:
+	var k := knocked
+	knocked = {}
+	var dr := get_tree().get_first_node_in_group("doors")
+	if dr == null or not dr.by_id.has(k.k):
+		return
+	var d: Dictionary = dr.by_id[k.k]
+	if d.pos.distance_to(player.global_position) > 30.0:
+		flash("Too far from that door to open it")
+		return
+	if not d.boards.is_empty():
+		flash("Pull the boards off that door first (E)")
+		return
+	if not d.open:
+		dr.toggle(d)
+	net.send({"t": "knockans", "to": k.from, "ok": 1})
+	flash("You let %s in. Close the door behind them (E)" % k.n)
+
+
 func _answer() -> void:
+	var kn: bool = not knocked.is_empty() and Time.get_ticks_msec() - int(knocked.at) < 20000
+	if kn and (invite.is_empty() or int(knocked.at) > int(invite.at)):
+		_let_in()
+		return
 	if invite.is_empty() or Time.get_ticks_msec() - invite.at > 20000:
 		return
 	var inv := invite

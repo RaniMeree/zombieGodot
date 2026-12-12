@@ -251,6 +251,9 @@ func _infection(dt: float) -> void:
 		if cough_t <= 0.0:
 			cough_t = randf_range(15.0, 35.0)
 			say("*cough*")
+			var snd: Node = player.get_tree().get_first_node_in_group("sound")
+			if snd:
+				snd.play("cough")
 			var zm: Node = player.get_tree().get_first_node_in_group("zombies")
 			if zm:
 				zm.alert(player.global_position, 12.0)  # the cough gives you away
