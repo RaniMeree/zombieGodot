@@ -129,6 +129,9 @@ func _say(t: String) -> void:
 
 
 func _noise(at: Vector3, r: float) -> void:
+	var bd := get_tree().get_first_node_in_group("birds")
+	if bd:
+		bd.noise(at, r)
 	var zm := get_tree().get_first_node_in_group("zombies")
 	if zm:
 		zm.alert(at, r)

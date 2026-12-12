@@ -173,6 +173,18 @@ func _ready() -> void:
 			gr.load_state(sv.loaded_data.gens)
 		var mp := preload("res://scripts/map.gd").new()
 		add_child(mp)
+		var brd := preload("res://scripts/birds.gd").new()
+		brd.add_to_group("birds")
+		add_child(brd)
+		brd.setup(player)
+		if "--birds" in args:
+			brd.t = 0.0
+			for _i in range(3):
+				brd._spawn(player.global_position.x, player.global_position.z)
+			for f in brd.flocks:  # close by and landing, for the screenshot
+				f.x = player.global_position.x + randf_range(-25.0, 25.0)
+				f.z = player.global_position.z - randf_range(15.0, 30.0)
+				f.y = 6.0
 		mp.add_to_group("map")
 		mp.setup(player)
 		# Town maps you have and where you walked (minimap.js): saved; for an older

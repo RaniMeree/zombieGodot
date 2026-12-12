@@ -417,6 +417,9 @@ func _make_noise(at: Vector3, r: float) -> void:
 	noise_pos = at
 	noise_r = r
 	noise_t = Time.get_ticks_msec() / 1000.0
+	var bd := get_tree().get_first_node_in_group("birds")
+	if bd:
+		bd.noise(at, r)
 
 
 func _muzzle() -> Vector3:
