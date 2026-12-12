@@ -99,6 +99,9 @@ func _ready() -> void:
 		var shr := preload("res://scripts/share.gd").new()
 		add_child(shr)
 		shr.setup(net, player)
+		var adm := preload("res://scripts/admin.gd").new()
+		add_child(adm)
+		adm.setup(net, player)
 		if "--nettest" in args:
 			add_child(preload("res://scripts/net_test.gd").new())
 		# The rest of the browser game's world round the City (exported squares, loaded as you go).

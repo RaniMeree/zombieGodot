@@ -764,8 +764,18 @@ func _hold_tick(dt: float) -> void:
 
 # ---------- the brain ----------
 
+var off := false  # turned off for everyone from the admin page
+
+
+func set_off(on: bool) -> void:
+	off = on
+	for z in list:
+		z.visible = not on
+		z.process_mode = Node.PROCESS_MODE_DISABLED if on else Node.PROCESS_MODE_INHERIT
+
+
 func _process(dt: float) -> void:
-	if player == null:
+	if player == null or off:
 		return
 	made_this_frame = 0
 	dt = minf(dt, 0.1)

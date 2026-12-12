@@ -129,7 +129,7 @@ func _on_message(m: Dictionary) -> void:
 			start = m.start
 			print("NET joined as %d (%s)" % [id, url])
 			event.emit(m)  # the shared world (share.gd) comes with it
-		"w":
+		"w", "ann", "adm", "zoff", "bossoff", "cfg":
 			event.emit(m)
 		"clock":
 			start = m.start

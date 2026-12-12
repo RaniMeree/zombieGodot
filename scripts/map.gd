@@ -32,6 +32,10 @@ var fog_i0 := 0
 var fog_j0 := 0
 var fog_dirty := true
 var last_cell := -1
+var pins: Array = []  # your own marks: {x, z, n, c} in old-world metres (100 at most)
+var press_at := Vector2.ZERO
+var pin_box: PanelContainer = null
+const PIN_COLOURS := ["#ffd46a", "#ff5a4a", "#5ad8ff", "#7dff6a", "#ff8ce6", "#ffffff"]
 
 
 func setup(p) -> void:
@@ -218,7 +222,7 @@ func _draw_fog(ctl: Control) -> void:
 
 
 func save_state() -> Dictionary:
-	return {"maps": known.keys(), "walked": walked.keys()}
+	return {"maps": known.keys(), "walked": walked.keys(), "pins": pins}
 
 
 func load_state(d: Dictionary) -> void:
@@ -228,6 +232,7 @@ func load_state(d: Dictionary) -> void:
 		known[str(k)] = true
 	for k in d.get("walked", []):
 		walked[int(k)] = true
+	pins = (d.get("pins", []) as Array).duplicate(true)
 	fog_dirty = true
 
 
@@ -282,6 +287,8 @@ func _draw_corner() -> void:
 	corner.draw_set_transform(c, yaw, Vector2.ONE * (k / ppm))
 	corner.draw_set_transform_matrix(Transform2D(yaw, Vector2.ONE * (k / ppm), 0.0, c) * Transform2D(0.0, -p))
 	_draw_fog(corner)
+	for pn in pins:  # your marks
+		corner.draw_circle(_px(float(pn.x), float(pn.z)), 4.0 / (k / ppm), Color(str(pn.c)))
 	corner.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	_arrow(corner, c, yaw - _face(), 9.0)
 	corner.draw_rect(Rect2(Vector2.ZERO, corner.size), Color(0.8, 0.85, 0.7, 0.6), false, 2.0)
@@ -331,10 +338,16 @@ func _draw_full() -> void:
 			var dp := mid + Vector2(o.x - center.x, center.y - o.y) * k
 			full.draw_circle(dp, 7.0, Color("#4f5e3a"))
 			full.draw_arc(dp, 7.0, 0.0, TAU, 16, Color("#e8e4da"), 2.0)
+	var f := ThemeDB.fallback_font
+	for pn in pins:
+		var pp := mid + Vector2(float(pn.x) - center.x, center.y - float(pn.z)) * k
+		full.draw_circle(pp, 7.0, Color(str(pn.c)))
+		full.draw_arc(pp, 7.0, 0.0, TAU, 16, Color.BLACK, 1.5)
+		if str(pn.n) != "":
+			full.draw_string(f, pp + Vector2(10, 5), str(pn.n), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color.WHITE)
 	var sp := mid + Vector2(you.x - center.x, center.y - you.y) * k
 	_arrow(full, sp, -_face(), 11.0)
-	var f := ThemeDB.fallback_font
-	full.draw_string(f, Vector2(20, vp.y - 24), "Scroll to zoom, drag to move, C to centre on you, M or Esc to close", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(0.9, 0.93, 0.85))
+	full.draw_string(f, Vector2(20, vp.y - 24), "Scroll to zoom, drag to move, click to pin a place, click a pin to change it, C to centre on you, M or Esc to close", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(0.9, 0.93, 0.85))
 	var col := "ABCDEFGHIJ"[clampi(floori((you.x - bounds.position.x) / 1000.0), 0, 9)]
 	var row := floori((bounds.end.y - you.y) / 1000.0) + 1
 	full.draw_string(f, Vector2(20, 34), "You are in square %s%d" % [col, row], HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(1, 0.83, 0.42))
@@ -368,6 +381,10 @@ func _full_input(e: InputEvent) -> void:
 			follow = false
 	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
 		dragging = e.pressed
+		if e.pressed:
+			press_at = e.position
+		elif e.position.distance_to(press_at) < 5.0 and pin_box == null:
+			_pin_click(e.position)
 	elif e is InputEventMouseMotion and dragging:
 		var k := _full_scale()
 		center -= Vector2(e.relative.x, -e.relative.y) / k
@@ -383,9 +400,82 @@ func _unhandled_input(e: InputEvent) -> void:
 	if k == KEY_M:
 		toggle()
 		get_viewport().set_input_as_handled()
+	elif full.visible and k == KEY_ESCAPE and pin_box != null:
+		_close_pin()
 	elif full.visible and k == KEY_ESCAPE:
 		toggle()
 		get_viewport().set_input_as_handled()
 	elif full.visible and k == KEY_C:
 		follow = true
 		get_viewport().set_input_as_handled()
+
+
+# ---------- your pins ----------
+
+func _pin_click(at: Vector2) -> void:
+	var k := _full_scale()
+	var mid := full.size / 2.0
+	var w := center + Vector2(at.x - mid.x, mid.y - at.y) / k  # old-world metres
+	var hit = null
+	for pn in pins:
+		var pp := mid + Vector2(float(pn.x) - center.x, center.y - float(pn.z)) * k
+		if pp.distance_to(at) < 10.0:
+			hit = pn
+	_open_pin(hit, w, at)
+
+
+func _open_pin(pn, w: Vector2, at: Vector2) -> void:
+	pin_box = PanelContainer.new()
+	pin_box.position = (at + Vector2(14, -20)).clamp(Vector2.ZERO, full.size - Vector2(260, 140))
+	full.add_child(pin_box)
+	var v := VBoxContainer.new()
+	pin_box.add_child(v)
+	var ed := LineEdit.new()
+	ed.placeholder_text = "Name this place"
+	ed.max_length = 24
+	ed.custom_minimum_size = Vector2(240, 0)
+	ed.text = "" if pn == null else str(pn.n)
+	v.add_child(ed)
+	var chosen := [PIN_COLOURS[0] if pn == null else str(pn.c)]
+	var row := HBoxContainer.new()
+	v.add_child(row)
+	for c in PIN_COLOURS:
+		var b := Button.new()
+		b.custom_minimum_size = Vector2(30, 26)
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color(c)
+		b.add_theme_stylebox_override("normal", sb)
+		b.pressed.connect(func(): chosen[0] = c)
+		row.add_child(b)
+	var btns := HBoxContainer.new()
+	v.add_child(btns)
+	var ok := Button.new()
+	ok.text = "Save"
+	ok.pressed.connect(func():
+		if pn == null:
+			if pins.size() < 100:
+				pins.append({"x": snappedf(w.x, 0.1), "z": snappedf(w.y, 0.1), "n": ed.text.strip_edges(), "c": chosen[0]})
+		else:
+			pn.n = ed.text.strip_edges()
+			pn.c = chosen[0]
+		_close_pin())
+	btns.add_child(ok)
+	if pn != null:
+		var del := Button.new()
+		del.text = "Remove"
+		del.pressed.connect(func():
+			pins.erase(pn)
+			_close_pin())
+		btns.add_child(del)
+	var cancel := Button.new()
+	cancel.text = "Cancel"
+	cancel.pressed.connect(_close_pin)
+	btns.add_child(cancel)
+	ed.grab_focus()
+
+
+func _close_pin() -> void:
+	if pin_box:
+		pin_box.queue_free()
+		pin_box = null
+	full.queue_redraw()
