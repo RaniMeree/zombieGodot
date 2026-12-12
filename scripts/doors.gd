@@ -400,6 +400,28 @@ func _force(d: Dictionary) -> void:
 		_say("The lock gives. It's an ordinary door now"))
 
 
+## A blast close by (boom.gd): boards splinter, the door may come off its hinges.
+func blast(at: Vector3, r: float) -> void:
+	for d in list:
+		if d.broken or Vector2(d.pos.x - at.x, d.pos.z - at.z).length() > r * 0.8:
+			continue
+		var left: Array = []
+		for b in d.boards:
+			if b - 30.0 > 0.0:
+				left.append(b - 30.0)
+		d.boards = left
+		if left.is_empty():
+			d.nailed = false
+		d.hp -= 14.0
+		if d.hp <= 0.0:
+			d.broken = true
+			d.sealed = false
+		changed[d.id] = true
+		if d.node != null:
+			d.node.queue_free()
+			d.node = null
+
+
 func _remove_board(d: Dictionary) -> void:
 	if d.boards.is_empty():
 		return

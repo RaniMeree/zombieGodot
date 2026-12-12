@@ -16,6 +16,7 @@ const DATA := {
 	"rifle":   {"name": "Army rifle", "kg": 3.5, "gun": {"ammo": "ammo556", "dmg": 3.0, "range": 26.0, "time": 0.11, "spread": 0.012, "pellets": 1, "noise": 60.0, "mag": 30, "reload": 2.5, "auto": true, "kick": 0.011}},
 }
 const WM := preload("res://scripts/weapon_models.gd")
+const BOOM := preload("res://scripts/boom.gd")
 const AMMO_NAMES := {"ammo9": "9mm", "shells": "shells", "ammo556": "5.56"}
 # How a weapon sits in the right hand (hand bone space; found by looking at it).
 # Hand bone axes: y from the wrist to the knuckles, x across the palm.
@@ -55,7 +56,7 @@ func _ready() -> void:
 func owned() -> Array:
 	var o: Array = ["fists"]
 	for id in player.inv.items:
-		if DATA.has(id):
+		if DATA.has(id) or BOOM.is_throw(id):
 			o.append(id)
 	return o
 
@@ -75,6 +76,8 @@ func give(id: String, full := false) -> void:
 
 
 func _fresh(id: String) -> void:
+	if not DATA.has(id):
+		return
 	var d: Dictionary = DATA[id]
 	if d.has("melee") and d.melee.has("uses") and not wear.has(id):
 		wear[id] = d.melee.uses
@@ -95,11 +98,11 @@ func hold(id: String) -> void:
 
 
 func info() -> Dictionary:
-	return DATA[current]
+	return DATA.get(current, {"name": BOOM.NAMES.get(current, current)})
 
 
 func is_gun() -> bool:
-	return DATA[current].has("gun")
+	return DATA.has(current) and DATA[current].has("gun")
 
 
 ## Q / mouse wheel: the next (or previous) weapon you carry.
@@ -116,6 +119,8 @@ func switch(step := 1) -> void:
 
 
 func hud_line() -> String:
+	if BOOM.is_throw(current):
+		return "%s x%d   click to throw%s" % [BOOM.NAMES[current], player.inv.count(current), ("\n" + msg) if msg_t > 0.0 else ""]
 	var d: Dictionary = DATA[current]
 	var s: String = d.name
 	if d.has("gun"):
@@ -160,6 +165,12 @@ func tick(dt: float, trigger: bool, trigger_pressed: bool, aiming: bool) -> void
 		swing_hit_t -= dt
 		if swing_hit_t < 0.0:
 			_melee_land()
+	if BOOM.is_throw(current):
+		if trigger_pressed and cool <= 0.0:
+			var bm := get_tree().get_first_node_in_group("boom")
+			if bm and bm.throw_it(current):
+				cool = 0.8
+		return
 	var d: Dictionary = DATA[current]
 	if d.has("gun"):
 		var g: Dictionary = d.gun
@@ -441,7 +452,7 @@ func _hold_model() -> void:
 	var s: float = 1.0 / player.body.body.scale.x
 	var rot: Basis = GUN_GRIP if WM.is_gun(current) else MELEE_GRIP
 	holder.transform = Transform3D(rot.scaled(Vector3.ONE * s), Vector3.ZERO)
-	var w: Node3D = WM.make(current)
+	var w: Node3D = BOOM.throw_mesh(current) if BOOM.is_throw(current) else WM.make(current)
 	w.position = GUN_AT if WM.is_gun(current) else MELEE_AT
 	holder.add_child(w)
 	player.body.hand.add_child(holder)

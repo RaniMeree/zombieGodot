@@ -143,6 +143,12 @@ func damage(w: Dictionary, n: float) -> void:
 		shatter(w)
 
 
+func blast(at: Vector3, r: float) -> void:
+	for w in list:
+		if not w.broken and Vector2(w.pos.x - at.x, w.pos.z - at.z).length() < r:
+			shatter(w)
+
+
 func shatter(w: Dictionary) -> void:
 	if w.broken:
 		return

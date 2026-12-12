@@ -129,6 +129,10 @@ func _ready() -> void:
 		dr.setup(player)
 		if sv.loaded_data.has("doors"):
 			dr.load_state(sv.loaded_data.doors)
+		var bo := preload("res://scripts/boom.gd").new()
+		bo.add_to_group("boom")
+		add_child(bo)
+		bo.setup(player)
 		var wn := preload("res://scripts/windows.gd").new()
 		wn.add_to_group("windows")
 		add_child(wn)
