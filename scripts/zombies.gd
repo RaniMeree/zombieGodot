@@ -559,6 +559,14 @@ func _stage_feeds(px: float, pz: float) -> void:
 func wound(z, dmg: float, n: Vector2, push: float, part: String) -> void:
 	if part == "head":
 		dmg = 99.0  # a bullet in the head: dead at once
+		blood(z.position + Vector3(0, z.h * 0.92, 0), Vector3(n.x, 0.3, n.y), 2.0)
+		_splat(z.position + Vector3(n.x, 0, n.y) * 1.2, 0.9)
+	elif part == "arm":
+		dmg *= 0.6  # it spins round with the blow and takes a while to come on again
+		z.rot += z.arm_side * 1.3
+		push *= 0.6
+	elif part == "body":
+		push *= 1.6  # knocked back a step
 	var raw := dmg
 	# A bullet anywhere else never kills with the first shot, however big the gun.
 	if part != "" and part != "head" and not z.shot and dmg >= z.hp:
@@ -601,7 +609,8 @@ func wound(z, dmg: float, n: Vector2, push: float, part: String) -> void:
 				z.body.once = ""
 				z.body.play_once("Death")
 		return
-	z.hit_t = 0.9  # staggered: no biting, no moving
+	z.hit_t = 1.3 if part == "arm" else (1.0 if part == "body" else 0.9)  # staggered: no biting, no moving
+	_splat(z.position + Vector3(n.x, 0, n.y) * 0.6, 0.5)
 	if z.body != null and not z.crawler:
 		z.body.once = ""
 		z.body.play_once("Hit")
@@ -647,7 +656,44 @@ func alert(at: Vector3, radius: float) -> void:
 
 var _blood_mat: StandardMaterial3D
 
-func blood(at: Vector3, dir: Vector3) -> void:
+## A dark pool on the ground under a hit (the browser game's blood stains): the oldest
+## of 80 goes when a new one is made.
+var splats: Array = []
+var _splat_mat: StandardMaterial3D
+
+
+func _splat(at: Vector3, size: float) -> void:
+	if _splat_mat == null:
+		var img := Image.create(64, 64, false, Image.FORMAT_RGBA8)
+		for y in range(64):
+			for x in range(64):
+				var d := Vector2(x - 31.5, y - 31.5)
+				var r := d.length() / 31.0 * (1.0 + 0.25 * sin(atan2(d.y, d.x) * 5.0) * 0.6)
+				var a := clampf((1.0 - r) * 3.0, 0.0, 1.0) * 0.9
+				img.set_pixel(x, y, Color(0.22, 0.0, 0.0, a))
+		_splat_mat = StandardMaterial3D.new()
+		_splat_mat.albedo_texture = ImageTexture.create_from_image(img)
+		_splat_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_splat_mat.roughness = 0.25
+	var q := PhysicsRayQueryParameters3D.create(at + Vector3(0, 1.5, 0), at - Vector3(0, 3, 0), 1)
+	var r: Dictionary = get_world_3d().direct_space_state.intersect_ray(q)
+	if r.is_empty():
+		return
+	var m := MeshInstance3D.new()
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(size, size) * randf_range(0.8, 1.3)
+	m.mesh = pm
+	m.material_override = _splat_mat
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(m)
+	m.global_position = r.position + Vector3(0, 0.015 + splats.size() * 0.00005, 0)
+	m.rotation.y = randf() * TAU
+	splats.append(m)
+	if splats.size() > 80:
+		splats.pop_front().queue_free()
+
+
+func blood(at: Vector3, dir: Vector3, big := 1.0) -> void:
 	if _blood_mat == null:
 		_blood_mat = StandardMaterial3D.new()
 		_blood_mat.albedo_color = Color(0.35, 0.0, 0.0)
@@ -655,16 +701,16 @@ func blood(at: Vector3, dir: Vector3) -> void:
 	var p := CPUParticles3D.new()
 	p.one_shot = true
 	p.emitting = true
-	p.amount = 14
-	p.lifetime = 0.5
+	p.amount = int(30 * big)
+	p.lifetime = 0.7
 	p.explosiveness = 1.0
 	p.direction = dir
-	p.spread = 35.0
-	p.initial_velocity_min = 1.5
-	p.initial_velocity_max = 4.0
+	p.spread = 40.0 + 15.0 * big
+	p.initial_velocity_min = 2.0
+	p.initial_velocity_max = 5.5 * big
 	p.gravity = Vector3(0, -9.8, 0)
-	p.scale_amount_min = 0.03
-	p.scale_amount_max = 0.07
+	p.scale_amount_min = 0.05
+	p.scale_amount_max = 0.12 * big
 	var m := SphereMesh.new()
 	m.radius = 0.5
 	m.height = 1.0

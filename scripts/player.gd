@@ -438,6 +438,9 @@ func _process(dt: float) -> void:
 	hurt_t -= dt
 	cam_yaw.rotation.y = yaw
 	cam_pitch.rotation.x = pitch
+	if grabbed:  # wrestling with it: the view jerks about
+		cam_yaw.rotation.y += sin(Time.get_ticks_msec() / 45.0) * 0.025
+		cam_pitch.rotation.x += cos(Time.get_ticks_msec() / 53.0) * 0.02
 	var k := minf(1.0, dt * 10.0)
 	arm.spring_length = lerpf(arm.spring_length, 6.5 if in_car != null else (1.3 if aiming else 2.6), k)
 	arm.position.x = lerpf(arm.position.x, 0.65 if aiming else 0.5, k)

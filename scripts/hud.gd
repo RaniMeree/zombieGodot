@@ -12,6 +12,9 @@ var notes: Array = []   # [text, time left]
 var seen_inv := {}
 var clock_line: Label
 var fever: TextureRect
+var grab_box: VBoxContainer  # held by one of the dead: the big warning and how far you are from tearing free
+var grab_text: Label
+var grab_bar: ProgressBar
 var shut: ColorRect  # eyes shut while you sleep
 
 
@@ -55,6 +58,32 @@ func _ready() -> void:
 	fever.modulate.a = 0.0
 	add_child(fever)
 	move_child(fever, 0)
+	grab_box = VBoxContainer.new()
+	grab_box.set_anchors_preset(Control.PRESET_CENTER)
+	grab_box.position = Vector2(-260, 40)
+	grab_box.size = Vector2(520, 90)
+	grab_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	grab_text = Label.new()
+	grab_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	grab_text.add_theme_font_size_override("font_size", 30)
+	grab_text.add_theme_color_override("font_color", Color(1, 0.85, 0.8))
+	grab_text.add_theme_color_override("font_outline_color", Color(0.25, 0, 0))
+	grab_text.add_theme_constant_override("outline_size", 8)
+	grab_box.add_child(grab_text)
+	grab_bar = ProgressBar.new()
+	grab_bar.custom_minimum_size = Vector2(520, 22)
+	grab_bar.show_percentage = false
+	var bg := StyleBoxFlat.new()
+	bg.bg_color = Color(0.1, 0.02, 0.02, 0.8)
+	bg.border_color = Color(0.9, 0.85, 0.8)
+	bg.set_border_width_all(2)
+	var fg := StyleBoxFlat.new()
+	fg.bg_color = Color(0.95, 0.8, 0.2)
+	grab_bar.add_theme_stylebox_override("background", bg)
+	grab_bar.add_theme_stylebox_override("fill", fg)
+	grab_box.add_child(grab_bar)
+	grab_box.visible = false
+	add_child(grab_box)
 	shut = ColorRect.new()
 	shut.color = Color(0, 0, 0, 0)
 	shut.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -146,11 +175,17 @@ func _process(_dt: float) -> void:
 		clock_line.text = "%s    %s    %s, %d °C" % [ck.clock_text(), ck.date_text(), ck.wx().name, roundi(ck.air_temp())]
 		var k: float = sv.inf_k()
 		fever.modulate.a = maxf(0.0, (k - 0.15) * 1.1) * (0.85 + 0.15 * sin(Time.get_ticks_msec() / 600.0)) if k > 0.0 else 0.0
+		var zg := get_tree().get_first_node_in_group("zombies")
+		var hd = zg.held if zg else null
+		grab_box.visible = hd != null and player.alive
+		if hd != null:
+			var tms := Time.get_ticks_msec()
+			grab_text.text = ("PULLED DOWN!" if hd.down else "GRABBED!") + "\nTap  W  A  S  D  fast to break free" + ("\nor hit it" if not hd.down else "")
+			grab_text.position.x = sin(tms / 37.0) * 3.0  # it shakes
+			grab_bar.max_value = float(hd.need)
+			grab_bar.value = float(hd.got)
+			fever.modulate.a = maxf(fever.modulate.a, 0.55 + 0.25 * sin(tms / 140.0))
 		shut.color.a = move_toward(shut.color.a, 0.92 if sv.sleeping else 0.0, _dt * 1.5)
-		if player.grabbed:
-			var zm := get_tree().get_first_node_in_group("zombies")
-			if zm and zm.held != null:
-				bars.text += "\nGRABBED! Tap W A S D to break free  %d / %d" % [zm.held.got, zm.held.need]
 		if not player.alive:
 			bars.text = ("YOU FROZE TO DEATH." if player.surv.froze else ("THE BITE TOOK YOU. YOU TURNED." if player.surv.turned else "YOU DIED.")) + ("  Press Enter to get up again" if player.death_t > 3.5 else "")
 		weapon.text = player.weapons.hud_line()

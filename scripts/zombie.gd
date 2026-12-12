@@ -31,6 +31,7 @@ var attack_t := 0.0
 var kx := 0.0
 var kz := 0.0
 var hit_t := 0.0
+var arm_side := 0.0  # which side the last arm shot came in on (it spins that way)
 var chasing := false
 var attacking := false
 var close := false
@@ -142,10 +143,16 @@ func shot_hit(dmg: float, at: Vector3, dir: Vector3) -> void:
 	var y := at.y - global_position.y
 	var part := "body"
 	if not crawler:
-		if y > h * 0.8:
+		# off to the side of the middle at shoulder height: an arm (main.js shootPlayers)
+		var side := Vector3(-dir.z, 0, dir.x).normalized()
+		var off := absf((at - global_position).dot(side))
+		if y > h * 0.8 and off < 0.17:
 			part = "head"
 		elif y < h * 0.47:
 			part = "leg"
+		elif off > 0.2:
+			part = "arm"
+			arm_side = signf((at - global_position).dot(side))
 	mgr.wound(self, dmg, Vector2(dir.x, dir.z).normalized(), 4.0, part)
 	mgr.blood(at, dir)
 
