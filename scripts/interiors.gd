@@ -438,6 +438,9 @@ func _police_lobby() -> void:
 	_blood(24.0, 5.0)
 	_blood(23.0, 10.4)
 	_papers(18.0, 3.0, 30.0, 11.5, 35)
+	# Chapter 1 (quest.gd): the other half of the tourist map on the front desk, the duty board.
+	_sp("c1_map2", 21.5, 1.17, 7.3)
+	_sp("c1_duty", 16.3, 1.35, 3.3)
 
 
 func _police_offices() -> void:
@@ -456,6 +459,11 @@ func _police_offices() -> void:
 	_cabinet(15.25, 2.0, -PI / 2.0)
 	_cabinet(15.25, 3.0, -PI / 2.0, false)
 	_prop(P + "TrashBag_1.gltf", 9.2, 10.8, 0.0)
+	# Chapter 1: Chief Ward's computer on the first desk, Sgt. Hale's lighter on the second.
+	_lob(st_x, 4.0, 0.15 + 0.79 + 0.2, 3.8, Vector3(0.5, 0.36, 0.06), 0.0, Color(0.1, 0.1, 0.11))
+	_lob(st_x, 4.0, 0.15 + 0.8, 4.1, Vector3(0.45, 0.02, 0.16), 0.0, Color(0.15, 0.15, 0.16))
+	_sp("c1_chief", 4.0, 0.95, 4.0)
+	_sp("c1_lighter", 12.3, 0.95, 4.4)
 	_blood(12.5, 9.0)
 	_papers(0.6, 0.6, 7.7, 11.6, 28)
 	_papers(8.3, 0.6, 15.7, 11.6, 28)
@@ -651,3 +659,239 @@ func flat(parent: Node3D, hr: Rect2, h: float, front_min_z: bool, ext: SurfaceTo
 		spawns["flat"] = spawns["flat1"]
 	views.append(["flat%d_living" % k, _p(door + 0.5, 1.7, 0.35), _p(W * 0.25, 0.7, dm - 0.4)])
 	views.append(["flat%d_bedroom" % k, _p(W * 0.25, 1.7, dm - 0.5), _p(W * 0.3, 0.6, D - 0.8)])
+
+
+# ---------- chapter 1's buildings in the City (quest.js: The Broadcast) ----------
+# Each records where its story things sit (`story`: pickup id -> world position, the
+# height being the top of the desk or table) for quest.gd, and the hotel bed is where
+# the chapter starts.
+
+var story := {}
+
+
+func _sp(id: String, u: float, y: float, v: float) -> void:
+	story[id] = _p(u, y, v)
+
+
+## The common shell: a walk-in ground floor ch high under solid floors to h, outside
+## walls with the given door gaps (front: v = 0, back: v = D).
+func _shell(name: String, parent_r: Rect2, front_min_z: bool, h: float, ch: float, wall_col: Color, inner: Color,
+		front_gaps: Array, back_gaps: Array, lintel := 2.4) -> SurfaceTool:
+	g.count += 1
+	_begin(name)
+	rects.append(parent_r)
+	if front_min_z:
+		_frame(parent_r.position.x, parent_r.position.y, 1.0)
+	else:
+		_frame(parent_r.position.x, parent_r.end.y, -1.0)
+	var W := parent_r.size.x
+	var D := parent_r.size.y
+	var ext := SurfaceTool.new()
+	ext.begin(Mesh.PRIMITIVE_TRIANGLES)
+	if h > ch + 0.1:
+		var c := parent_r.get_center()
+		g._box(ext, Vector3(parent_r.position.x, ch, parent_r.position.y), Vector3(W, h - ch, D), g._code(wall_col, 1, true))
+		g._box(ext, Vector3(parent_r.position.x - 0.15, ch, parent_r.position.y - 0.15), Vector3(W + 0.3, 0.4, D + 0.3), g._code(wall_col.lightened(0.1), 1, false))
+		_col(Vector3(c.x, (ch + h) / 2.0, c.y), Vector3(W, h - ch, D))
+		var occ := OccluderInstance3D.new()
+		var bo := BoxOccluder3D.new()
+		bo.size = Vector3(W - 0.4, h - ch - 0.2, D - 0.4)
+		occ.occluder = bo
+		occ.position = Vector3(c.x, (ch + h) / 2.0, c.y)
+		node.add_child(occ)
+	else:  # one storey: a flat roof
+		g._box(ext, Vector3(parent_r.position.x - 0.1, ch, parent_r.position.y - 0.1), Vector3(W + 0.2, 0.35, D + 0.2), g._code(wall_col.darkened(0.15), 1, false))
+	var band: Color = g._code(wall_col.darkened(0.3), 1, false)
+	_outer(0, 0, W, 0, Vector2(0, 1), 0.35, ch, front_gaps, inner, lintel, ext, Vector3.ZERO, band)
+	_outer(0, D, W, D, Vector2(0, -1), 0.35, ch, back_gaps, inner, 2.2, ext, Vector3.ZERO, band)
+	_outer(0, 0, 0, D, Vector2(1, 0), 0.35, ch, [], inner, 2.2, ext, Vector3.ZERO, band)
+	_outer(W, 0, W, D, Vector2(-1, 0), 0.35, ch, [], inner, 2.2, ext, Vector3.ZERO, band)
+	_floor(parent_r, Color(0.36, 0.35, 0.33))
+	_ceiling(parent_r, ch, Color(0.58, 0.57, 0.53))
+	return ext
+
+
+func _shell_done(ext: SurfaceTool, parent: Node3D) -> void:
+	var emi := MeshInstance3D.new()
+	emi.name = "Shell"
+	emi.mesh = ext.commit()
+	emi.material_override = g.mat_build
+	node.add_child(emi)
+	_finish(parent)
+
+
+func _bed(u: float, v: float, yaw: float, slept := false) -> void:
+	var frame := Color(0.3, 0.22, 0.15)
+	_lob(st_x, u, 0.15 + 0.22, v, Vector3(1.5, 0.44, 2.05), yaw, frame, true)
+	_lob(st_x, u, 0.15 + 0.5, v, Vector3(1.42, 0.14, 1.95), yaw, Color(0.78, 0.76, 0.7))
+	var b := Basis(Vector3.UP, yaw * fs)
+	_ob(st_x, Transform3D(b, _p(u, 0.15 + 0.62, v) + b * Vector3(0, 0, -0.75)), Vector3(1.1, 0.12, 0.4), Color(0.85, 0.85, 0.82))
+	if slept:  # the duvet thrown back
+		_ob(st_x, Transform3D(b * Basis(Vector3.UP, 0.3), _p(u, 0.15 + 0.62, v) + b * Vector3(0.2, 0, 0.45)), Vector3(1.3, 0.08, 1.0), Color(0.55, 0.12, 0.12))
+	else:
+		_ob(st_x, Transform3D(b, _p(u, 0.15 + 0.62, v) + b * Vector3(0, 0, 0.3)), Vector3(1.44, 0.08, 1.3), Color(0.55, 0.12, 0.12))
+	_ob(st_x, Transform3D(b, _p(u, 0.15 + 0.6, v) + b * Vector3(0, 0, -1.04)), Vector3(1.6, 1.2, 0.08), frame.darkened(0.2))  # the headboard
+
+
+func _table(u: float, v: float, su: float, sv: float, col: Color) -> void:
+	_lb(st_x, u - su / 2.0, 0.15 + 0.72, v - sv / 2.0, su, 0.04, sv, col, true)
+	for k in [[-1, -1], [1, -1], [1, 1], [-1, 1]]:
+		_lb(st_x, u + k[0] * (su / 2.0 - 0.06) - 0.03, 0.15, v + k[1] * (sv / 2.0 - 0.06) - 0.03, 0.06, 0.72, 0.06, col.darkened(0.2))
+
+
+## PREMIER HOTEL: the lobby (reception desk, sofas) at the front, a corridor, and
+## three guest rooms at the back. Room 12 is yours: you barricaded it last night
+## and woke there (the chapter's start); the emergency radio is on its table.
+func hotel(parent: Node3D, r: Rect2, h: float, wall_col: Color, front_min_z: bool) -> void:
+	var W := r.size.x  # 30
+	var D := r.size.y  # 20
+	var ch := 3.6
+	var paper := Color(0.55, 0.48, 0.38)
+	var ext := _shell("PremierHotel", r, front_min_z, h, ch, wall_col, paper, [[W / 2.0 - 1.6, W / 2.0 + 1.6]], [[W - 3.0, W - 1.8]])
+	var T := 0.18
+	var wood := Color(0.3, 0.19, 0.12)
+	_wall(_p2(0, 10), _p2(W, 10), T, ch, [[W / 2.0 - 2.0, W / 2.0 + 2.0]], paper, 2.6)  # lobby | corridor
+	_wall(_p2(0, 12.4), _p2(W, 12.4), T, ch, [[4.0, 5.0], [14.0, 15.0], [24.0, 25.0], [W - 3.0, W - 1.8]], paper)  # the room doors
+	_wall(_p2(10, 12.4), _p2(10, D), T, ch, [], paper)
+	_wall(_p2(20, 12.4), _p2(20, D), T, ch, [], paper)
+	# Lobby: the reception desk on the left, sofas on the right, a rug, the lift (dead).
+	_lb(st_x, 3.0, 0.15, 5.5, 7.0, 1.05, 0.8, wood, true)
+	_lb(st_x, 2.9, 1.2, 5.45, 7.2, 0.05, 0.9, wood.lightened(0.25))
+	_lb(st_x, 2.0, 0.15, 8.6, 9.0, 2.2, 0.5, wood.darkened(0.2), true)  # key boxes on the wall behind
+	for k in range(14):
+		_lb(st_x, 2.3 + k * 0.6, 1.4, 8.55, 0.4, 0.4, 0.04, Color(0.5, 0.4, 0.25))
+	_sp("c1_map1", 5.0, 1.25, 5.85)
+	_spot(6.0, 6.3, "office", "Reception desk")
+	_prop(P + "Couch.gltf", 21.0, 3.0, PI, 1.0, true)
+	_prop(P + "Couch.gltf", 26.0, 6.0, -PI / 2.0, 1.0, true)
+	_lb(st_x, 19.0, 0.152, 4.0, 7.0, 0.01, 5.0, Color(0.38, 0.12, 0.12))  # rug
+	_table(22.5, 5.0, 1.2, 0.7, wood)
+	_lb(st_x, W - 3.2, 0.15, 7.6, 2.6, 2.4, 0.2, Color(0.55, 0.52, 0.45), true)  # lift doors
+	_chair(14.0, 4.0, 1.2, true)
+	_papers(2.0, 1.0, W - 2.0, 9.5, 18)
+	_blood(17.0, 7.5)
+	# The corridor: a trolley on its side, towels.
+	_lob(st_x, 8.0, 0.55, 11.2, Vector3(1.0, 0.8, 0.5), 0.2, Color(0.6, 0.6, 0.62), true, PI / 2.0)
+	_clothes(6.0, 10.6, 10.0, 12.0, 4)
+	# Room 11 (left): ransacked.
+	_bed(5.0, 17.8, PI)
+	_spot(8.5, 18.8, "wardrobe", "Wardrobe")
+	_lb(st_x, 7.8, 0.15, 18.6, 1.6, 2.0, 0.6, wood, true)
+	_clothes(1.0, 13.0, 9.0, 19.5, 6)
+	# Room 12 (middle): yours. The bed slept in, the radio on the table, the chair and
+	# the wardrobe you dragged across the door pulled back.
+	_bed(15.0, 17.8, PI, true)
+	_table(18.2, 14.6, 1.0, 0.7, wood)
+	_sp("c1_radio", 18.2, 0.92, 14.6)
+	_chair(17.0, 13.6, 2.2, true)
+	_lob(st_x, 12.4, 0.15 + 1.0, 13.4, Vector3(0.6, 2.0, 1.4), 0.5, wood, true)  # the wardrobe you moved
+	for k in range(3):
+		_lob(st_x, 14.4 + k * 0.3, 0.2, 13.0 + k * 0.2, Vector3(0.18, 0.04, 1.8), 0.3 + k * 0.4, Color(0.32, 0.23, 0.15), true)  # the planks
+	_spot(11.2, 18.9, "bed", "Bed")
+	spawns["hotel"] = [_p(15.0, 0.6, 15.0), PI if front_min_z else 0.0]
+	story["hotelBed"] = _p(15.0, 0.6, 15.2)
+	# Room 13 (right): something happened here.
+	_bed(25.0, 17.8, PI)
+	_blood(25.0, 15.0)
+	_blood(23.0, 17.0)
+	_spot(28.5, 18.8, "wardrobe", "Wardrobe")
+	_light(9.0, 5.0, ch - 0.1, Color(1.0, 0.82, 0.6), 0.8, 9.0, 0.1, mat_panel_warm)
+	_light(22.0, 5.0, ch - 0.1, Color(1.0, 0.82, 0.6), 0.7, 9.0, 0.4, mat_panel_warm)
+	_light(15.0, 11.2, ch - 0.1, Color(1.0, 0.82, 0.6), 0.5, 7.0, 0.5, mat_panel_warm)
+	_light(15.0, 16.0, ch - 0.1, Color(1.0, 0.85, 0.65), 0.6, 6.0, 0.0, mat_panel_warm)
+	views.append(["hotel_lobby", _p(W / 2.0, 1.7, 1.0), _p(4.0, 1.0, 7.0)])
+	views.append(["hotel_room", _p(12.0, 1.7, 13.0), _p(18.0, 0.8, 18.0)])
+	_shell_done(ext, parent)
+
+
+## CITY HALL: a hall with columns and an information desk; the army liaison office
+## (Col. Reed: his locked desk, his steel strongbox) on the right, the clerks' offices
+## on the left.
+func city_hall(parent: Node3D, r: Rect2, h: float, wall_col: Color, front_min_z: bool) -> void:
+	var W := r.size.x  # 34
+	var D := r.size.y  # 22
+	var ch := 4.2
+	var cream := Color(0.6, 0.57, 0.5)
+	var ext := _shell("CityHall", r, front_min_z, h, ch, wall_col, cream, [[W / 2.0 - 2.0, W / 2.0 + 2.0]], [[3.0, 4.2]], 3.2)
+	var T := 0.2
+	var wood := Color(0.26, 0.17, 0.1)
+	_wall(_p2(11, 0), _p2(11, D), T, ch, [[6.0, 7.2], [15.0, 16.2]], cream)  # clerks | hall
+	_wall(_p2(23, 0), _p2(23, D), T, ch, [[8.0, 9.2]], cream)  # hall | Reed's office
+	_wall(_p2(0, 11), _p2(11, 11), T, ch, [], cream)
+	_wall(_p2(23, 13), _p2(W, 13), T, ch, [[3.0, 4.2]], cream)
+	# The hall: four columns, the information desk, the council's board.
+	for c in [Vector2(14, 5), Vector2(20, 5), Vector2(14, 14), Vector2(20, 14)]:
+		_lb(st_w, c.x - 0.35, 0.15, c.y - 0.35, 0.7, ch - 0.15, 0.7, cream.lightened(0.15), true)
+	_lb(st_x, 14.5, 0.15, 9.0, 5.0, 1.0, 0.8, wood, true)
+	_spot(17.0, 9.6, "office", "Information desk")
+	_lb(st_x, 11.15, 1.1, 2.0, 0.04, 1.4, 3.0, Color(0.2, 0.25, 0.3))
+	_chair(16.0, 11.0, 2.6, true)
+	_papers(11.5, 0.8, 22.5, 20.5, 30)
+	_blood(18.5, 17.0)
+	# The clerks' offices.
+	_desk(4.0, 4.0, 0.0, wood)
+	_spot(4.0, 4.0, "office", "Desk")
+	_desk(8.0, 7.5, 0.2, wood, true)
+	_cabinet(0.75, 9.5, PI / 2.0)
+	_spot(0.75, 9.5, "office", "Filing cabinets")
+	_desk(5.0, 17.0, 0.0, wood)
+	_spot(5.0, 17.0, "office", "Desk")
+	_chair(5.0, 18.0, PI)
+	_papers(0.5, 0.5, 10.5, 21.5, 26)
+	# Col. Reed's liaison office (front right): his desk with its locked drawer, the
+	# army strongbox on the floor beside it, a map of the region on the wall.
+	_desk(28.5, 5.0, 0.0, Color(0.2, 0.18, 0.15))
+	_chair(28.5, 6.0, PI)
+	_sp("c1_reed", 28.5, 0.93, 5.0)
+	_lob(st_x, 31.6, 0.15 + 0.25, 4.5, Vector3(0.7, 0.5, 0.45), 0.1, Color(0.24, 0.27, 0.22), true)  # the strongbox
+	_sp("c1_toolbox", 31.6, 0.67, 4.5)
+	_lb(st_x, 26.0, 1.3, 0.24, 5.0, 1.5, 0.03, Color(0.55, 0.6, 0.45))  # the map on the wall
+	_cabinet(33.2, 10.5, -PI / 2.0)
+	_spot(33.2, 10.5, "army", "Army filing cabinet")
+	# Back right: the records store.
+	for v in [15.0, 18.0]:
+		_lb(st_x, 24.5, 0.15, v, 8.0, 2.0, 0.45, Color(0.3, 0.3, 0.3), true)
+	_light(17.0, 5.0, ch - 0.1, Color(0.85, 0.9, 1.0), 0.8, 11.0, 0.15, mat_panel_cold)
+	_light(17.0, 15.0, ch - 0.1, Color(0.85, 0.9, 1.0), 0.6, 11.0, 0.5, mat_panel_cold)
+	_light(28.5, 5.5, ch - 0.1, Color(1.0, 0.85, 0.65), 0.7, 7.0, 0.0, mat_panel_warm)
+	_light(5.0, 6.0, ch - 0.1, Color(0.85, 0.9, 1.0), 0.5, 8.0, 0.3, mat_panel_cold)
+	views.append(["city_hall", _p(W / 2.0, 1.7, 1.0), _p(28.5, 1.0, 5.0)])
+	_shell_done(ext, parent)
+
+
+## TYRES & EXHAUSTS: one storey, a wide bay door, a car on the lift, tyres stacked,
+## the workbench and the big red toolbox (the crowbar).
+func tyres(parent: Node3D, r: Rect2, h: float, wall_col: Color, front_min_z: bool) -> void:
+	var W := r.size.x  # 22
+	var D := r.size.y  # 16
+	var ch := 4.6
+	var grey := Color(0.5, 0.5, 0.48)
+	var ext := _shell("TyresExhausts", r, front_min_z, ch, ch, wall_col, grey, [[3.0, 10.0], [W - 3.0, W - 2.0]], [[W - 3.0, W - 1.8]], 4.0)
+	var T := 0.2
+	_wall(_p2(W - 6, 0), _p2(W - 6, D), T, ch, [[10.0, 11.2]], grey)  # the bay | the office
+	# The bay: the lift with a car up on it, tyres, an oil drum.
+	for u in [4.0, 9.0]:
+		_lb(st_x, u - 0.2, 0.15, 6.0, 0.4, 2.0, 0.4, Color(0.15, 0.3, 0.6), true)
+	_lb(st_x, 3.6, 1.7, 5.4, 5.8, 0.15, 3.6, Color(0.2, 0.2, 0.22), true)
+	_lb(st_x, 4.0, 1.85, 5.6, 5.0, 1.1, 3.2, Color(0.45, 0.1, 0.08))  # the car (a shell)
+	_prop(P + "Wheels_Stack.gltf", 1.5, 13.0, 0.0, 1.0, true)
+	_prop(P + "Wheels_Stack.gltf", 3.0, 14.5, 1.0, 1.0, true)
+	_prop(P + "Wheels_Stack.gltf", 13.0, 14.0, 0.5, 1.0, true)
+	_prop(P + "Barrel.gltf", 14.6, 1.5, 0.0, 1.0, true)
+	_spot(8.0, 14.5, "autoshop", "Shelves")
+	_lb(st_x, 6.0, 0.15, 14.6, 5.0, 2.0, 0.6, Color(0.3, 0.32, 0.3), true)
+	# The workbench and the big red toolbox.
+	_lb(st_x, 11.0, 0.15, 0.6, 4.0, 0.9, 0.8, Color(0.35, 0.28, 0.2), true)
+	_spot(13.0, 1.4, "tools", "Workbench")
+	_lb(st_x, 15.2, 0.15, 6.0, 0.6, 1.1, 1.0, Color(0.7, 0.08, 0.06), true)
+	_sp("c1_crowbar", 15.2, 1.3, 6.5)
+	_blood(10.0, 9.0)
+	# The office: a desk, a calendar, the till.
+	_desk(W - 3.0, 4.0, 0.0, Color(0.3, 0.25, 0.2))
+	_spot(W - 3.0, 4.0, "office", "Desk")
+	_chair(W - 3.0, 5.0, PI, true)
+	_papers(W - 5.8, 0.5, W - 0.5, 9.5, 14)
+	_light(7.0, 8.0, ch - 0.1, Color(0.85, 0.9, 1.0), 0.9, 12.0, 0.3, mat_panel_cold)
+	_light(W - 3.0, 6.0, ch - 0.1, Color(0.85, 0.9, 1.0), 0.5, 6.0, 0.6, mat_panel_cold)
+	views.append(["tyres", _p(6.5, 1.7, 0.5), _p(15.0, 1.0, 6.5)])
+	_shell_done(ext, parent)

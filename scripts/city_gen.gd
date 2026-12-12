@@ -56,6 +56,7 @@ func build(seed_val: int = 1928) -> Node3D:
 	root.set_meta("yards", yards)
 	root.set_meta("buildings", count)
 	root.set_meta("spawns", interiors.spawns)
+	root.set_meta("story", interiors.story)
 	root.set_meta("interior_views", interiors.views)
 	root.set_meta("interior_rects", interiors.rects)
 	root.set_meta("containers", containers)
@@ -293,6 +294,22 @@ func _quarters() -> void:
 				_police(node, plot)
 				_split(right, 1, node, leaves)
 				_split(below, 1, node, leaves)
+			elif STORY.has(Vector2i(i, j)):
+				# Chapter 1's buildings on the other three corners of the crossroads,
+				# like the police station: the plot, an alley beside it and behind it.
+				var spec: Array = STORY[Vector2i(i, j)]
+				var pw: float = spec[1]
+				var pd: float = spec[2] + 4.0  # a 4 m forecourt on the street
+				var w2 := 4.0
+				var px: float = r.position.x if i == 1 else r.end.x - pw
+				var pz: float = r.position.y if j == 1 else r.end.y - pd
+				var side := Rect2(r.position.x + pw + w2, r.position.y, r.size.x - pw - w2, r.size.y) if i == 1 else Rect2(r.position.x, r.position.y, r.size.x - pw - w2, r.size.y)
+				alleys.append(Rect2(px + pw if i == 1 else px - w2, r.position.y, w2, r.size.y))
+				var below := Rect2(px, pz + pd + w2, pw, r.size.y - pd - w2) if j == 1 else Rect2(px, r.position.y, pw, r.size.y - pd - w2)
+				alleys.append(Rect2(px, pz + pd if j == 1 else pz - w2, pw, w2))
+				_story(node, Rect2(px, pz, pw, pd), str(spec[0]), j == 1)
+				_split(side, 1, node, leaves)
+				_split(below, 1, node, leaves)
 			else:
 				_split(r, 0, node, leaves)
 	# Three towers: the biggest piece in each of three quarters.
@@ -479,6 +496,63 @@ func _police(blk: Node3D, plot: Rect2) -> void:
 		lamp.position = Vector3(cx + sx, 3.4, front_z - 0.3)
 		blk.add_child(lamp)
 	root.set_meta("police_front", Vector3(cx, 0.0, front_z))
+
+
+## Chapter 1's buildings: [kind, width, depth] for the quarters (i, j) other than the police's.
+const STORY := {
+	Vector2i(0, 1): ["hotel", 30.0, 20.0],
+	Vector2i(0, 0): ["hall", 34.0, 22.0],
+	Vector2i(1, 0): ["tyres", 22.0, 16.0],
+}
+
+
+## A story building on its plot: a 4 m forecourt on the street side, the walk-in
+## building (interiors.gd), its sign.
+func _story(blk: Node3D, plot: Rect2, kind: String, front_min_z: bool) -> void:
+	var fc := Rect2(plot.position.x, plot.position.y if front_min_z else plot.end.y - 4.0, plot.size.x, 4.0)
+	_slab(blk, fc, 0.18, Color(0.42, 0.41, 0.39), "Forecourt")
+	var b := Rect2(plot.position.x, plot.position.y + (4.0 if front_min_z else 0.0), plot.size.x, plot.size.y - 4.0)
+	var text := ""
+	var sign_col := Color()
+	var h := 0.0
+	match kind:
+		"hotel":
+			h = _floors_h(5)
+			interiors.hotel(blk, b, h, Color(0.42, 0.36, 0.3), front_min_z)
+			text = "PREMIER HOTEL"
+			sign_col = Color(0.32, 0.06, 0.08)
+		"hall":
+			h = _floors_h(3) + 0.6
+			interiors.city_hall(blk, b, h, Color(0.5, 0.48, 0.42), front_min_z)
+			text = "CITY HALL"
+			sign_col = Color(0.12, 0.12, 0.1)
+		"tyres":
+			h = 4.6
+			interiors.tyres(blk, b, h, Color(0.38, 0.38, 0.4), front_min_z)
+			text = "TYRES & EXHAUSTS"
+			sign_col = Color(0.75, 0.42, 0.05)
+	footprints.append([b, text])
+	var front_z := b.position.y if front_min_z else b.end.y
+	var out := -1.0 if front_min_z else 1.0
+	var cx := b.get_center().x
+	var sign_box := MeshInstance3D.new()
+	var sb := BoxMesh.new()
+	sb.size = Vector3(minf(b.size.x - 2.0, 1.0 + text.length() * 0.75), 1.1, 0.25)
+	sign_box.mesh = sb
+	var sm := StandardMaterial3D.new()
+	sm.albedo_color = sign_col
+	sign_box.material_override = sm
+	var sy := minf(h, 4.6) - 0.2 if kind == "tyres" else 4.6
+	sign_box.position = Vector3(cx, sy, front_z + out * 0.25)
+	blk.add_child(sign_box)
+	var lab := Label3D.new()
+	lab.text = text
+	lab.font_size = 150
+	lab.pixel_size = 0.005
+	lab.modulate = Color(0.95, 0.92, 0.85)
+	lab.rotation.y = PI if front_min_z else 0.0
+	lab.position = Vector3(cx, sy, front_z + out * 0.4)
+	blk.add_child(lab)
 
 
 func _sub(r: Rect2, ax: int, t0: float, t1: float) -> Rect2:

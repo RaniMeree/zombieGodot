@@ -27,6 +27,8 @@ var ch := 0  # your story chapter (0: free play)
 var placed: Array = []  # pickups in the world: {p, pos (Godot), lv, node}
 var act := {}
 var unlocked := {}  # pickups pried or opened, then left where they were
+var story = null  # story.gd: the chapter's places and scenes
+var city_story := {}  # pickup id -> Godot position (top of its desk) in the City's story buildings (interiors.gd)
 
 var card: PanelContainer
 var card_title: Label
@@ -53,6 +55,8 @@ func setup(p, dr) -> void:
 	parts = j.parts
 	if doors:
 		doors.quest = self
+	if "--chapter=1" in OS.get_cmdline_user_args():  # a test switch until the chapter's start screen is ported
+		ch = 1
 	_ui()
 	glint_tex = _glint_tex()
 	if "--quest" in OS.get_cmdline_user_args():
@@ -145,6 +149,10 @@ func attach() -> void:
 			continue
 		var x := 0.0
 		var z := 0.0
+		if city_story.has(p.id):  # in the City's own story buildings: the spot itself (all on the ground floor)
+			var cs: Vector3 = city_story[p.id]
+			placed.append({"p": p, "pos": Vector3(cs.x, 0.0, cs.z), "lv": 0, "node": null, "top": cs.y})
+			continue
 		if p.has("in"):
 			var h = _house(p["in"])
 			if h == null:
@@ -156,7 +164,7 @@ func attach() -> void:
 			z = float(p.z)
 		else:
 			continue  # the story's own spots (gates, the rockslide, the helipad): Stage 12b
-		var q := {"p": p, "pos": WT.to_godot(x, z), "lv": int(p.get("lv", 0)), "node": null}
+		var q := {"p": p, "pos": WT.to_godot(x, z), "lv": int(p.get("lv", 0)), "node": null, "top": -1.0}
 		# never two pickups on one spot: step aside until 0.9 m clear
 		for i in range(6):
 			var clash := false
@@ -199,7 +207,7 @@ func _make(q: Dictionary) -> void:
 	sp.shaded = false
 	sp.no_depth_test = false
 	sp.transparent = true
-	sp.position = q.pos + Vector3(0, 0.95, 0)
+	sp.position = q.pos + Vector3(0, q.top + 0.18 if q.top >= 0.0 else 0.95, 0)
 	get_tree().current_scene.add_child(sp)
 	q.node = sp
 
@@ -242,7 +250,8 @@ func take(q: Dictionary, ok := false, sure := false) -> void:
 			keypad(str(p.name), str(p.get("lockText", "")), str(p.code), func(): take(q, true), p.has("pc"))
 			return
 		if p.has("fn"):
-			_say("%s: this part of the story comes with the City's chapter" % p.name)
+			if story:
+				story.special(str(p.fn), p, func(): take(q, true))
 			return
 	if not sure and not p.has("fn") and not p.has("opens"):
 		unlocked[p.id] = true
@@ -508,6 +517,9 @@ func hint() -> String:
 	if q == null:
 		return ""
 	var p: Dictionary = q.p
+	if p.get("fn", "") == "heli" and story:
+		var miss: Array = story._missing()
+		return "Helicopter G-HELI   E   get in" + ("" if miss.is_empty() else "   (missing: %s)" % ", ".join(miss))
 	if p.has("fn") or p.has("opens"):
 		return "%s   E   use" % p.name
 	return "Something glints here   E   look"
@@ -560,11 +572,16 @@ func load_state(s: Dictionary) -> void:
 	for k in s.get("open", []):
 		open[str(k)] = true
 	ch = int(s.get("ch", 0))
+	if "--chapter=1" in OS.get_cmdline_user_args():
+		ch = 1
 	attach()
 
 
 func _test() -> void:
-	print("QUEST placed ", placed.size(), " pickups, chapter ", ch)
+	print("QUEST placed ", placed.size(), " pickups, chapter ", ch, "  City story spots ", city_story.keys())
+	if ch == 1:
+		_test_city()
+		return
 	var n := 0
 	for d in doors.list:
 		if d.has("quest"):
@@ -597,3 +614,26 @@ func _test() -> void:
 	print("QUEST wrong code still shut: ", not is_open_id("ht_arms"))
 	_pad_enter("4719")
 	print("QUEST arms store open: ", is_open_id("ht_arms"), "  save ", save_state())
+
+
+func _test_city() -> void:
+	var ids: Array = []
+	for q in placed:
+		if q.top >= 0.0:
+			ids.append(q.p.id)
+	print("QUEST City pickups placed: ", ids)
+	# the crowbar in the tyre shop -> Reed's strongbox (pry) -> his desk (the key) -> the base key
+	var by := {}
+	for q in placed:
+		by[q.p.id] = q
+	take(by.c1_crowbar)
+	close_card(true)
+	print("QUEST crowbar in the backpack: ", player.inv.count("crowbar"))
+	take(by.c1_toolbox)
+	print("QUEST prying: ", act.get("text", ""))
+	act.done.call()
+	act = {}
+	close_card(true)
+	take(by.c1_reed)
+	close_card(true)
+	print("QUEST base key: ", have.has("key_base"))

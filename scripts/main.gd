@@ -133,7 +133,14 @@ func _ready() -> void:
 		var qu := preload("res://scripts/quest.gd").new()
 		qu.add_to_group("quest")
 		add_child(qu)
+		qu.city_story = city.get_meta("story", {})
 		qu.setup(player, dr)
+		var stg := preload("res://scripts/story.gd").new()
+		stg.add_to_group("story")
+		add_child(stg)
+		stg.setup(player, qu)
+		qu.story = stg
+		qu.city_story.merge(stg.spots)
 		if sv.loaded_data.has("quest"):
 			qu.load_state(sv.loaded_data.quest)
 		else:
