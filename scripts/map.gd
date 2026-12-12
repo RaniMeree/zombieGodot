@@ -20,6 +20,18 @@ var zoom := 1.0
 var center := Vector2.ZERO  # old-world metres at the middle of the full map
 var dragging := false
 var follow := true
+# Fog (minimap.js, 18 Nov): a town shows on your map once you found its town map, or
+# where you walked (25 m squares, the 3x3 round you). The countryside always shows.
+const CELL := 25.0
+var regions: Array = []  # regions.json: {id, name, x, z, half, spawn}
+var known := {}  # region id -> true
+var walked := {}  # cell key (the browser game's number) -> true
+var fog: ImageTexture
+var fog_img: Image
+var fog_i0 := 0
+var fog_j0 := 0
+var fog_dirty := true
+var last_cell := -1
 
 
 func setup(p) -> void:
@@ -54,6 +66,11 @@ func setup(p) -> void:
 	_paint_city(img)
 	tex = ImageTexture.create_from_image(img)
 	print("Map: ", img.get_width(), "x", img.get_height())
+	if FileAccess.file_exists("res://assets/regions.json"):
+		regions = JSON.parse_string(FileAccess.get_file_as_string("res://assets/regions.json"))
+	fog_i0 = floori(bounds.position.x / CELL)
+	fog_j0 = floori(bounds.position.y / CELL)
+	fog_img = Image.create(ceili(bounds.size.x / CELL) + 2, ceili(bounds.size.y / CELL) + 2, false, Image.FORMAT_RGBA8)
 	if "--mapopen" in OS.get_cmdline_user_args():  # a test: the full map open for the screenshot
 		get_tree().create_timer(9.0).timeout.connect(func():
 			zoom = 0.35
@@ -115,6 +132,105 @@ func _paint_city(img: Image) -> void:
 
 # ---------- showing it ----------
 
+static func cell(x: float, z: float) -> int:
+	return (floori(x / CELL) + 5000) * 10000 + floori(z / CELL) + 5000
+
+
+func region_at(x: float, z: float):
+	for r in regions:
+		if absf(x - float(r.x)) < float(r.half) and absf(z - float(r.z)) < float(r.half):
+			return r
+	return null
+
+
+func walk(x: float, z: float) -> void:
+	if walked.size() > 8000:
+		return
+	for i in range(-1, 2):
+		for j in range(-1, 2):
+			var k := cell(x + i * CELL, z + j * CELL)
+			if not walked.has(k):
+				walked[k] = true
+				fog_dirty = true
+
+
+func learn(id: String) -> void:
+	if not known.has(id):
+		known[id] = true
+		fog_dirty = true
+
+
+## A town map: read at once, it fills in this town (or, out in the country, the
+## nearest town you lack).
+func read_town_map() -> void:
+	player.inv.remove("townmap", 1)
+	var you := _you()
+	var r = region_at(you.x, you.y)
+	if r == null:
+		var best := INF
+		for g in regions:
+			var d := Vector2(float(g.spawn.x) - you.x, float(g.spawn.z) - you.y).length()
+			if not known.has(g.id) and d < best:
+				best = d
+				r = g
+	if r == null or known.has(r.id):
+		player.weapons._say("A town map you already have")
+		return
+	learn(r.id)
+	player.weapons._say("Map of %s! Its streets and shops are now on your map (M)" % r.name)
+
+
+## Paint the fog picture: one pixel a 25 m square, dark over towns you don't know.
+func _paint_fog() -> void:
+	fog_dirty = false
+	fog_img.fill(Color(0, 0, 0, 0))
+	var dark := Color(0.04, 0.05, 0.04, 0.88)
+	for r in regions:
+		if known.has(r.id):
+			continue
+		var h := float(r.half)
+		var i0 := floori((float(r.x) - h) / CELL) - fog_i0
+		var i1 := floori((float(r.x) + h) / CELL) - fog_i0
+		var j0 := floori((float(r.z) - h) / CELL) - fog_j0
+		var j1 := floori((float(r.z) + h) / CELL) - fog_j0
+		var W := fog_img.get_width()
+		var H := fog_img.get_height()
+		for i in range(maxi(0, i0), mini(W, i1 + 1)):
+			for j in range(maxi(0, j0), mini(H, j1 + 1)):
+				var k := (i + fog_i0 + 5000) * 10000 + (j + fog_j0 + 5000)
+				if not walked.has(k):
+					fog_img.set_pixel(i, H - 1 - j, dark)  # north up
+	if fog == null:
+		fog = ImageTexture.create_from_image(fog_img)
+	else:
+		fog.update(fog_img)
+
+
+## Draw the fog over the picture (the caller set the picture's transform).
+func _draw_fog(ctl: Control) -> void:
+	if fog == null:
+		return
+	var H := fog_img.get_height()
+	# fog pixel (i, row) covers x from (i + i0) * CELL, z top = (j0 + H - row) * CELL
+	var top_left := _px(fog_i0 * CELL, (fog_j0 + H) * CELL)
+	var sz := Vector2(fog_img.get_width(), H) * CELL * ppm
+	ctl.draw_texture_rect(fog, Rect2(top_left, sz), false)
+
+
+func save_state() -> Dictionary:
+	return {"maps": known.keys(), "walked": walked.keys()}
+
+
+func load_state(d: Dictionary) -> void:
+	known.clear()
+	walked.clear()
+	for k in d.get("maps", []):
+		known[str(k)] = true
+	for k in d.get("walked", []):
+		walked[int(k)] = true
+	fog_dirty = true
+
+
 func has_map() -> bool:
 	return player != null and player.inv.count("map") > 0 and tex != null
 
@@ -131,6 +247,15 @@ func _cam_yaw() -> float:
 func _process(_dt: float) -> void:
 	if player == null:
 		return
+	var you := _you()
+	var cl := cell(you.x, you.y)
+	if cl != last_cell:
+		last_cell = cl
+		walk(you.x, you.y)
+	if player.inv.count("townmap") > 0:
+		read_town_map()
+	if fog_dirty and fog_img != null and (corner.visible or full.visible):
+		_paint_fog()
 	var vp := get_viewport().get_visible_rect().size
 	corner.position = Vector2(vp.x - CORNER - 16.0, 160.0)
 	corner.visible = has_map() and not full.visible
@@ -154,6 +279,9 @@ func _draw_corner() -> void:
 	corner.draw_set_transform(c, yaw, Vector2.ONE * (k / ppm))
 	var p := _px(you.x, you.y)
 	corner.draw_texture(tex, -p)
+	corner.draw_set_transform(c, yaw, Vector2.ONE * (k / ppm))
+	corner.draw_set_transform_matrix(Transform2D(yaw, Vector2.ONE * (k / ppm), 0.0, c) * Transform2D(0.0, -p))
+	_draw_fog(corner)
 	corner.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	_arrow(corner, c, yaw - _face(), 9.0)
 	corner.draw_rect(Rect2(Vector2.ZERO, corner.size), Color(0.8, 0.85, 0.7, 0.6), false, 2.0)
@@ -191,6 +319,7 @@ func _draw_full() -> void:
 	var p := _px(center.x, center.y)
 	full.draw_set_transform(mid - p * (k / ppm), 0.0, Vector2.ONE * (k / ppm))
 	full.draw_texture(tex, Vector2.ZERO)
+	_draw_fog(full)
 	full.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	var you := _you()
 	var gr := get_tree().get_first_node_in_group("gear")

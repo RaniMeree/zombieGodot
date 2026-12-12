@@ -173,7 +173,29 @@ func _ready() -> void:
 			gr.load_state(sv.loaded_data.gens)
 		var mp := preload("res://scripts/map.gd").new()
 		add_child(mp)
+		mp.add_to_group("map")
 		mp.setup(player)
+		# Town maps you have and where you walked (minimap.js): saved; for an older
+		# survivor Hometown and the town they are in; a new one knows where they start.
+		if sv.loaded_data.has("maps"):
+			mp.load_state(sv.loaded_data)
+		elif not sv.loaded_data.is_empty():
+			mp.learn("main")
+			var yo: Vector2 = mp._you()
+			var rr = mp.region_at(yo.x, yo.y)
+			if rr != null:
+				mp.learn(str(rr.id))
+		var reg := str(profile.get("region", ""))
+		if reg != "" and not bool(profile.get("story", false)):
+			for r in mp.regions:
+				if str(r.id) == reg:
+					if reg == "B" and city.get_meta("spawns", {}).has("police"):
+						player.global_position = city.get_meta("spawns").police[0]
+					else:
+						player.global_position = preload("res://scripts/world_tiles.gd").to_godot(float(r.spawn.x), float(r.spawn.z)) + Vector3(0, 0.6, 0)
+					mp.learn(reg)
+		elif sv.loaded_data.is_empty():
+			mp.learn("B")  # a new survivor starts in the City
 		var bo := preload("res://scripts/boom.gd").new()
 		bo.add_to_group("boom")
 		add_child(bo)

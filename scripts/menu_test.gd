@@ -19,6 +19,8 @@ func _ready() -> void:
 	await get_tree().create_timer(2.0).timeout
 	get_viewport().get_texture().get_image().save_png(ProjectSettings.globalize_path("res://shots/menu_creator.png"))
 	menu._save_and_go()
+	await get_tree().process_frame
+	menu._go_region("C")  # the start picker: Market Town
 	await get_tree().create_timer(2.5).timeout
 	var p = get_tree().get_first_node_in_group("player")
 	var net = get_tree().get_first_node_in_group("net")

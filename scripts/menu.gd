@@ -241,7 +241,7 @@ func _ready_screen(from_account: bool) -> void:
 	var v := _panel(440)
 	_label(v, "Welcome back, %s" % look.name, 26)
 	_label(v, ("Signed in as %s. Your name and look come from your account." % email) if from_account else "Playing offline: your survivor is kept on this computer.", 14)
-	_button(v, "Play", _go)
+	_button(v, "Play", _pick_region)
 	_button(v, "Chapter 1: The Broadcast (starts the story anew)", _go_story)
 	_button(v, "Change my look", _creator)
 	if user_id != "":
@@ -320,6 +320,26 @@ func _save_and_go() -> void:
 	look.name = nm
 	var f := FileAccess.open(_profile_file(), FileAccess.WRITE)
 	f.store_string(JSON.stringify(look))
+	_pick_region()
+
+
+## Where to start (regions.js pickRegion): carry on where you were, or one of the towns.
+var region := ""
+
+
+func _pick_region() -> void:
+	var v := _panel(560)
+	_label(v, "Where do you start?", 24)
+	_button(v, "Carry on where you were", _go)
+	var rs = JSON.parse_string(FileAccess.get_file_as_string("res://assets/regions.json")) if FileAccess.file_exists("res://assets/regions.json") else []
+	for r in rs:
+		var b := _button(v, "%s   (%s)" % [r.name, r.dead], _go_region.bind(str(r.id)))
+		b.tooltip_text = r.line
+	_button(v, "Back", func(): _ready_screen(user_id != ""))
+
+
+func _go_region(id: String) -> void:
+	region = id
 	_go()
 
 
@@ -336,6 +356,7 @@ func _go() -> void:
 	prof["account"] = user_id
 	prof["email"] = email
 	prof["story"] = story
+	prof["region"] = region
 	done.emit(prof)
 	queue_free()
 

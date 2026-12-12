@@ -1,0 +1,119 @@
+[
+ {
+  "id": "main",
+  "name": "Hometown",
+  "line": "The big town: shops, hospital, police, the stadium safe zone.",
+  "dead": "Many dead (about 300)",
+  "spawn": {
+   "x": -6,
+   "z": -1
+  },
+  "x": 0,
+  "z": 0,
+  "half": 430
+ },
+ {
+  "id": "H",
+  "name": "Fishing Harbour",
+  "line": "A fishing harbour by the sea: narrow lanes, piers and boats, sea mist.",
+  "dead": "Crowded (about 240), mostly slow, soaked fishermen",
+  "spawn": {
+   "x": 2832,
+   "z": -557
+  },
+  "x": 2640,
+  "z": -563,
+  "half": 420
+ },
+ {
+  "id": "C",
+  "name": "Market Town",
+  "line": "A market town: Main Street shops, the square, church and graveyard, a park with a pond, school, hospital.",
+  "dead": "Busy (about 150)",
+  "spawn": {
+   "x": -215,
+   "z": 1155
+  },
+  "x": -225,
+  "z": 1125,
+  "half": 420
+ },
+ {
+  "id": "F",
+  "name": "Mill Town",
+  "line": "A mill town: terraced streets, the old mill and its chimney, the railway yard, the market, allotments, the gasworks.",
+  "dead": "Busy (about 150)",
+  "spawn": {
+   "x": -1854,
+   "z": -412
+  },
+  "x": -1800,
+  "z": -375,
+  "half": 420
+ },
+ {
+  "id": "G",
+  "name": "Suburb",
+  "line": "A modern suburb: closes of detached houses, the retail park, the business park, the leisure centre, the academy.",
+  "dead": "Busy (about 150)",
+  "spawn": {
+   "x": -471,
+   "z": -1938
+  },
+  "x": -413,
+  "z": -1988,
+  "half": 420
+ },
+ {
+  "id": "D",
+  "name": "Walled City",
+  "line": "An old walled city: the castle, the cathedral, timber-framed lanes, the market place, the college.",
+  "dead": "Busy (about 150)",
+  "spawn": {
+   "x": 1953,
+   "z": 1090
+  },
+  "x": 1988,
+  "z": 1125,
+  "half": 420
+ },
+ {
+  "id": "B",
+  "name": "The City",
+  "line": "A city centre: office towers, the shopping centre, the hospital, the university, the football ground.",
+  "dead": "Busy (about 160)",
+  "spawn": {
+   "x": -2096,
+   "z": 1196
+  },
+  "x": -2063,
+  "z": 1163,
+  "half": 420
+ },
+ {
+  "id": "A",
+  "name": "Farm Village",
+  "line": "A farming village: the green and its duck pond, thatched cottages, the farms, the orchard, the caravan park.",
+  "dead": "Busy (about 120)",
+  "spawn": {
+   "x": -3760,
+   "z": 1524
+  },
+  "x": -3750,
+  "z": 1500,
+  "half": 420
+ },
+ {
+  "id": "E",
+  "name": "Mining Town",
+  "line": "A coal-mining town: the colliery and slag heap, the steelworks, the quarry, rows of miners' terraces.",
+  "dead": "Busy (about 140)",
+  "spawn": {
+   "x": -3583,
+   "z": -1255
+  },
+  "x": -3563,
+  "z": -1275,
+  "half": 420
+ }
+]
