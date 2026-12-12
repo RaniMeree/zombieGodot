@@ -774,7 +774,9 @@ func _hold_tick(dt: float) -> void:
 		_free("broke")
 		return
 	if not held.down:
-		z.position = Vector3(pp.x + d.x * 0.55, z.position.y, pp.z + d.y * 0.55)
+		var gp := Vector3(pp.x + d.x * 0.7, z.position.y, pp.z + d.y * 0.7)
+		if not _nv(z).blocked(gp.x, gp.z):  # never pulled into a wall
+			z.position = gp
 		z.kx = 0.0
 		z.kz = 0.0
 		z.rot = atan2(-d.x, -d.y)
@@ -1217,11 +1219,15 @@ func _move(z, dx: float, dz: float) -> void:
 	var zz: float = z.position.z
 	var y: float = z.position.y
 	var n = _nv(z)
-	if not n.blocked(x + dx, zz + dz):
+	# the body is not a point: keep its front (face, hands) out of the wall too
+	var ml := sqrt(dx * dx + dz * dz)
+	var fx := dx / ml * 0.22 if ml > 1e-5 else 0.0
+	var fz := dz / ml * 0.22 if ml > 1e-5 else 0.0
+	if not n.blocked(x + dx, zz + dz) and not n.blocked(x + dx + fx, zz + dz + fz):
 		z.position = Vector3(x + dx, y, zz + dz)
-	elif not n.blocked(x + dx, zz):
+	elif not n.blocked(x + dx, zz) and not n.blocked(x + dx + fx, zz):
 		z.position = Vector3(x + dx, y, zz)
-	elif not n.blocked(x, zz + dz):
+	elif not n.blocked(x, zz + dz) and not n.blocked(x, zz + dz + fz):
 		z.position = Vector3(x, y, zz + dz)
 
 
@@ -1275,5 +1281,5 @@ func _separate(px: float, pz: float, plv := 0) -> void:
 		var ex: float = a.position.x - px
 		var ez: float = a.position.z - pz
 		var de := sqrt(ex * ex + ez * ez)
-		if de < 0.58 and de > 1e-4:
-			_move(a, ex / de * (0.58 - de), ez / de * (0.58 - de))
+		if de < 0.75 and de > 1e-4:  # not inside your body
+			_move(a, ex / de * (0.75 - de), ez / de * (0.75 - de))

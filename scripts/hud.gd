@@ -29,6 +29,7 @@ func _ready() -> void:
 	dot = ColorRect.new()
 	dot.size = Vector2(4, 4)
 	dot.color = Color(1, 1, 1, 0.85)
+	dot.mouse_filter = Control.MOUSE_FILTER_IGNORE  # the captured cursor sits right on it
 	dot.set_anchors_preset(Control.PRESET_CENTER)
 	dot.position -= Vector2(2, 2)
 	add_child(dot)
@@ -64,6 +65,7 @@ func _ready() -> void:
 	grab_box.size = Vector2(520, 90)
 	grab_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	grab_text = Label.new()
+	grab_text.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	grab_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	grab_text.add_theme_font_size_override("font_size", 30)
 	grab_text.add_theme_color_override("font_color", Color(1, 0.85, 0.8))
@@ -71,6 +73,7 @@ func _ready() -> void:
 	grab_text.add_theme_constant_override("outline_size", 8)
 	grab_box.add_child(grab_text)
 	grab_bar = ProgressBar.new()
+	grab_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	grab_bar.custom_minimum_size = Vector2(520, 22)
 	grab_bar.show_percentage = false
 	var bg := StyleBoxFlat.new()

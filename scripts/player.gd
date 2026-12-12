@@ -472,3 +472,11 @@ func _climb_car() -> bool:
 func body_play_jump() -> void:
 	if body:
 		body.play_once("Jump", 0.9)
+
+
+## Alt+Tab out of the game: Windows never sends the Alt being let go, so the
+## survivor stayed crouched. Leaving the window lets every key go.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+		for a in InputMap.get_actions():
+			Input.action_release(a)
