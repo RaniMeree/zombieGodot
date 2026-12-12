@@ -283,6 +283,8 @@ func _info() -> void:
 		var a := _action(sel_id)
 		if a != "":
 			_button(a, func(): _use(sel_id))
+		if player.weapons.DATA.has(sel_id) and player.weapons.DATA[sel_id].get("melee", {}).get("charged", false):
+			_button("Charge", func(): player.weapons.charge(sel_id))
 		_button("Drop one", func(): loot.drop(sel_id, 1))
 		if player.inv.count(sel_id) > 1:
 			_button("Drop all", func(): loot.drop(sel_id, player.inv.count(sel_id)))

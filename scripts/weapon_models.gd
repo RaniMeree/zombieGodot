@@ -83,6 +83,19 @@ static func make(id: String) -> Node3D:
 			_box(g, Vector3(0.05, 0.07, 0.22), Vector3(0, 0.04, 0.02), gunmetal)     # receiver
 			_box(g, Vector3(0.045, 0.1, 0.32), Vector3(0, -0.01, 0.27), wood, Vector3(0.18, 0, 0))  # stock
 			_muzzle(g, Vector3(0, 0.05, -0.68))
+		"esaw":  # an orange body, a grip on top, the bar and chain out the front
+			var orange := _m(Color(0.85, 0.42, 0.08), 0.5)
+			_box(g, Vector3(0.09, 0.12, 0.24), Vector3(0, 0.0, 0.0), orange)
+			_box(g, Vector3(0.03, 0.03, 0.14), Vector3(0, 0.09, 0.02), poly)
+			_box(g, Vector3(0.012, 0.06, 0.42), Vector3(0, 0.0, -0.32), steel)
+			_box(g, Vector3(0.016, 0.07, 0.42), Vector3(0, 0.0, -0.32), _m(Color(0.25, 0.25, 0.26), 0.6, 0.6))
+		"rpg":  # an olive tube with a grip and a sight
+			var olive := _m(Color(0.29, 0.35, 0.2), 0.6)
+			_cyl(g, 0.045, 0.045, 1.0, Vector3(0, 0.07, -0.15), olive, "z")
+			_cyl(g, 0.065, 0.045, 0.12, Vector3(0, 0.07, -0.68), olive, "z")
+			_box(g, Vector3(0.03, 0.1, 0.04), Vector3(0, -0.02, 0.0), poly, Vector3(-0.2, 0, 0))
+			_box(g, Vector3(0.02, 0.05, 0.03), Vector3(0.04, 0.13, -0.1), gunmetal)
+			_muzzle(g, Vector3(0, 0.07, -0.72))
 		"rifle":
 			_cyl(g, 0.011, 0.011, 0.36, Vector3(0, 0.06, -0.42), gunmetal, "z")
 			_box(g, Vector3(0.05, 0.06, 0.3), Vector3(0, 0.05, -0.12), poly)          # handguard
@@ -106,4 +119,4 @@ static func _muzzle(g: Node3D, at: Vector3) -> void:
 
 
 static func is_gun(id: String) -> bool:
-	return id in ["pistol", "shotgun", "rifle"]
+	return id in ["pistol", "shotgun", "rifle", "rpg"]

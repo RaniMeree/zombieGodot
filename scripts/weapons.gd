@@ -11,13 +11,15 @@ const DATA := {
 	"knife":   {"name": "Kitchen knife", "kg": 0.2, "melee": {"dmg": 1.0, "reach": 1.5, "time": 0.35, "crit": 0.22, "uses": 200}},
 	"crowbar": {"name": "Crowbar", "kg": 1.5, "melee": {"dmg": 1.0, "reach": 1.9, "time": 0.55, "crit": 0.25, "uses": 400}},
 	"axe":     {"name": "Fire axe", "kg": 2.0, "melee": {"dmg": 2.0, "reach": 2.0, "time": 0.8, "crit": 0.32, "uses": 250}},
+	"esaw":    {"name": "Electric saw", "kg": 3.2, "melee": {"dmg": 3.0, "reach": 1.8, "time": 0.42, "crit": 0.45, "uses": 120, "charged": true}},
+	"rpg":     {"name": "Rocket launcher", "kg": 6.5, "gun": {"ammo": "rocket", "dmg": 0.0, "range": 45.0, "time": 0.6, "spread": 0.0, "pellets": 1, "noise": 90.0, "mag": 1, "reload": 3.0, "rocket": true, "kick": 0.06}},
 	"pistol":  {"name": "Pistol", "kg": 0.9, "gun": {"ammo": "ammo9", "dmg": 2.0, "range": 18.0, "time": 0.15, "spread": 0.022, "pellets": 1, "noise": 40.0, "mag": 15, "reload": 2.0, "kick": 0.018}},
 	"shotgun": {"name": "Shotgun", "kg": 3.2, "gun": {"ammo": "shells", "dmg": 1.0, "range": 10.0, "time": 0.9, "spread": 0.2, "pellets": 7, "noise": 55.0, "mag": 6, "reload": 0.5, "shell": true, "kick": 0.05}},
 	"rifle":   {"name": "Army rifle", "kg": 3.5, "gun": {"ammo": "ammo556", "dmg": 3.0, "range": 26.0, "time": 0.11, "spread": 0.012, "pellets": 1, "noise": 60.0, "mag": 30, "reload": 2.5, "auto": true, "kick": 0.011}},
 }
 const WM := preload("res://scripts/weapon_models.gd")
 const BOOM := preload("res://scripts/boom.gd")
-const AMMO_NAMES := {"ammo9": "9mm", "shells": "shells", "ammo556": "5.56"}
+const AMMO_NAMES := {"ammo9": "9mm", "shells": "shells", "ammo556": "5.56", "rocket": "rockets"}
 # How a weapon sits in the right hand (hand bone space; found by looking at it).
 # Hand bone axes: y from the wrist to the knuckles, x across the palm.
 const MELEE_GRIP := Basis(Vector3(0, 0, 1), Vector3(1, 0, 0), Vector3(0, 1, 0))
@@ -59,6 +61,23 @@ func owned() -> Array:
 		if DATA.has(id) or BOOM.is_throw(id):
 			o.append(id)
 	return o
+
+
+## The electric saw (backpack: Charge): each pack of AA batteries puts back 40%.
+func charge(id: String) -> void:
+	if not DATA.has(id) or not DATA[id].has("melee"):
+		return
+	var full: int = DATA[id].melee.uses
+	_fresh(id)
+	if wear.get(id, full) >= full:
+		_say("The %s is fully charged" % DATA[id].name.to_lower())
+		return
+	if player.inv.count("battery") <= 0:
+		_say("To charge it you need AA batteries")
+		return
+	player.inv.remove("battery", 1)
+	wear[id] = mini(full, wear.get(id, 0) + roundi(full * 0.4))
+	_say("%s charged to %d%%" % [DATA[id].name, roundi(100.0 * wear[id] / full)])
 
 
 func ammo(id: String) -> int:
@@ -214,6 +233,10 @@ func _finish_reload() -> void:
 # ---------- melee ----------
 
 func _swing(m: Dictionary) -> void:
+	if m.get("charged", false) and wear.get(current, 1) <= 0:
+		cool = 0.4
+		_say("The %s's battery is flat. Charge it with AA batteries (backpack)" % DATA[current].name.to_lower())
+		return
 	cool = m.time
 	swing_hit_t = m.time * 0.45
 	player.face_aim()
@@ -259,7 +282,10 @@ func _melee_land() -> void:
 		_make_noise(from, 8.0)
 		if wear.has(current):
 			wear[current] -= 1
-			if wear[current] <= 0:
+			if wear[current] <= 0 and DATA[current].melee.get("charged", false):
+				wear[current] = 0
+				_say("The %s's battery is flat" % DATA[current].name.to_lower())
+			elif wear[current] <= 0:
 				_say("Your %s broke" % DATA[current].name.to_lower())
 				player.inv.remove(current)
 				wear.erase(current)
@@ -297,6 +323,16 @@ func _fire(g: Dictionary, aiming: bool) -> void:
 	var aim_dir := -cam.global_basis.z
 	var muzzle := _muzzle()
 	var spread: float = g.spread * (1.0 if aiming else 2.5)
+	if g.get("rocket", false):  # straight and fast, it blows up on the first thing it meets (boom.gd)
+		var bm := get_tree().get_first_node_in_group("boom")
+		if bm:
+			bm.launch_rocket(muzzle, aim_dir, g.range)
+		flash.global_position = muzzle
+		flash.visible = true
+		flash_t = 0.08
+		player.kick(g.get("kick", 0.02))
+		_make_noise(player.global_position, g.noise)
+		return
 	for p in range(g.pellets):
 		var dir := (aim_dir + cam.global_basis.x * randfn(0.0, spread) + cam.global_basis.y * randfn(0.0, spread)).normalized()
 		# Start the ray at the survivor (not behind, at the camera), so nothing between camera and survivor is hit.

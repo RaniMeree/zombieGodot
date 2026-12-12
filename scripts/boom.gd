@@ -236,6 +236,53 @@ func throw_it(id: String) -> bool:
 	return true
 
 
+# ---------- rockets (the rocket launcher) ----------
+
+func launch_rocket(from: Vector3, dir: Vector3, rng: float) -> void:
+	var g := Node3D.new()
+	add_child(g)
+	g.global_position = from
+	var body := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = 0.045
+	cm.bottom_radius = 0.045
+	cm.height = 0.5
+	body.mesh = cm
+	body.material_override = _m(Color("#4a5a32"))
+	body.rotation.x = PI / 2.0
+	g.add_child(body)
+	var fl := _flame(g, 0.25, 0.4)
+	fl.rotation.x = -PI / 2.0
+	fl.position.z = 0.4
+	g.look_at(from + dir, Vector3.UP)
+	live.append({"kind": "rocket", "mesh": g, "dir": dir.normalized(), "go": 0.0, "range": rng, "t": 0.0, "puff": 0.0})
+
+
+func _rocket(o: Dictionary, dt: float) -> void:
+	var step: float = 38.0 * dt
+	var from: Vector3 = o.mesh.global_position
+	var to: Vector3 = from + o.dir * step
+	var q := PhysicsRayQueryParameters3D.create(from, to, 1 | 4)
+	q.exclude = [player.get_rid()]
+	var r := get_world_3d().direct_space_state.intersect_ray(q)
+	o.go += step
+	var hit: bool = not r.is_empty() or o.go > o.range or to.y < player.global_position.y - 2.0
+	if not r.is_empty():
+		to = r.position
+	o.mesh.global_position = to
+	o.puff -= dt
+	if o.puff <= 0.0:
+		o.puff = 0.05
+		_smoke(to - o.dir * 0.5, 0.0)
+	if hit:
+		live.erase(o)
+		o.mesh.queue_free()
+		var wns := get_tree().get_first_node_in_group("windows")
+		if wns:
+			wns.blast(to, 1.5)
+		blast(Vector3(to.x, player.global_position.y if absf(to.y - player.global_position.y) < 3.0 else to.y, to.z), 1.4)
+
+
 # ---------- what happens where it lands ----------
 
 func blast(at: Vector3, power := 1.0) -> void:
@@ -432,6 +479,8 @@ func _process(dt: float) -> void:
 							blast(o.to)
 						_:
 							_land(o, "timer")
+			"rocket":
+				_rocket(o, dt)
 			"dyn":
 				if o.t > 2.5:
 					live.erase(o)
@@ -557,3 +606,16 @@ func _test() -> void:
 	print("BOOM threw a pipe bomb: ", ok, "  left ", player.inv.count("pipebomb"), "  hud: ", player.weapons.hud_line().split("\n")[0])
 	await get_tree().create_timer(2.0).timeout
 	print("BOOM after 2 s: burning ", burning.size(), "  your hp ", player.hp)
+	player.inv.give("rpg")
+	player.inv.give("rocket", 2)
+	player.weapons.hold("rpg")
+	player.weapons.loaded["rpg"] = 1
+	var n0 := live.size()
+	player.weapons._fire(player.weapons.DATA.rpg.gun, true)
+	print("BOOM rocket away: ", live.size() > n0, "  loaded ", player.weapons.loaded["rpg"], "  hud ", player.weapons.hud_line().split("\n")[0])
+	await get_tree().create_timer(2.0).timeout
+	var rk := 0
+	for o in live:
+		if o.kind == "rocket":
+			rk += 1
+	print("BOOM rockets still flying after 2 s: ", rk)
