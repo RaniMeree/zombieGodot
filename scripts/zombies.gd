@@ -829,6 +829,10 @@ func _process(dt: float) -> void:
 				mx = dirv.x
 				mz = dirv.y
 				speed = 0.0 if (d < 0.8 or z.scream_t > 0.0) else ((3.0 if f > 0.0 else chase) + 3.2 * f) * z.speed_mul * cold_mul
+				if z.fresh and z.lv == 0:
+					var drs := get_tree().get_first_node_in_group("doors")
+					if drs:
+						drs.zombie_open(z.position, tg)
 				# A window between it and you: claw off the boards, smash the glass, then climb through.
 				var wins := get_tree().get_first_node_in_group("windows") if z.lv == 0 else null
 				var wn = wins.between(z.position, tg) if wins else null

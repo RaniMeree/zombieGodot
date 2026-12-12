@@ -325,9 +325,13 @@ func hint() -> String:
 	if not d.boards.is_empty():
 		return "Boarded up %d/%d   E   pry off   B   add board" % [d.boards.size(), MAX_BOARDS]
 	if d.broken:
-		return "Broken door   B   board it up"
+		return "Broken door   B   board it up   X   hang a new door"
 	if d.sealed and not d.open:
 		return "E   Unlock from inside" if _inside(d) else ("Locked   E   " + ("force it with the crowbar (4 s, loud)" if player.inv.count("crowbar") > 0 else "kick it in (10 s, very loud)"))
+	if d.get("mine", false):
+		pct = "   (your lock: L take it off)"
+	elif not d.open and player.inv.count("lock") > 0:
+		pct = "   L   fit your lock"
 	return "E   %s door%s" % ["Close" if d.open else "Open", pct]
 
 
@@ -422,6 +426,89 @@ func blast(at: Vector3, r: float) -> void:
 			d.node = null
 
 
+## The fresh dead still remember door handles (zombies.js): a closed door between
+## one and what it chases opens, unless it is locked, nailed or boarded.
+func zombie_open(zp: Vector3, target: Vector2) -> void:
+	var c := Vector2i(floori(zp.x / GRID), floori(zp.z / GRID))
+	for d in grid.get(c, []):
+		if d.open or d.broken or d.sealed or d.get("mine", false) or not d.boards.is_empty():
+			continue
+		if _seg_d(Vector3(zp.x, 0, zp.z), d) > 1.0:
+			continue
+		var n := Vector3(-_dir(d).z, 0, _dir(d).x)
+		var s1: float = (Vector3(zp.x, 0, zp.z) - d.pos).dot(n)
+		var s2: float = (Vector3(target.x, 0, target.y) - d.pos).dot(n)
+		if s1 * s2 < 0.0:
+			d.open = true
+			changed[d.id] = true
+			_pose(d)
+		return
+
+
+## L (main.js lockDoor): fit a padlock you carry on a shut door; only you have the
+## key. L again with a screwdriver takes it off and gives it back.
+func lock(d: Dictionary) -> void:
+	if d.broken:
+		_say("This door is broken")
+		return
+	if d.get("mine", false):
+		if player.inv.count("screwdriver") <= 0:
+			_say("You need a screwdriver to take the lock off")
+			return
+		_start("Taking the lock off", 1.5, func():
+			d.mine = false
+			changed[d.id] = true
+			player.inv.give("lock")
+			_say("Lock taken off: back in your backpack"))
+		return
+	if not d.boards.is_empty() or d.sealed:
+		_say("Open it up first")
+		return
+	if player.inv.count("lock") <= 0:
+		_say("You need a lock (hardware stores, sheds)")
+		return
+	if d.open:
+		_say("Close the door first")
+		return
+	_start("Fitting a lock", 2.5, func():
+		if player.inv.count("lock") <= 0 or d.open:
+			return
+		player.inv.remove("lock", 1)
+		d.mine = true
+		changed[d.id] = true
+		player.skills.gain("carpentry", 4)
+		_say("Door locked. Only you have the key"))
+
+
+## X at a smashed door (main.js fixDoor): hang a new one (a hammer, 2 planks, nails).
+func fix(d: Dictionary) -> void:
+	var miss: Array = []
+	for id in ["hammer", "nails"]:
+		if player.inv.count(id) <= 0:
+			miss.append(id)
+	if player.inv.count("plank") < 2:
+		miss.append("2 planks")
+	if not miss.is_empty():
+		_say("New door: you need " + ", ".join(miss))
+		return
+	var lv: int = player.skills.level("carpentry")
+	_start("Hanging a new door", 6.0 - 0.6 * lv, func():
+		if not d.broken or player.inv.count("plank") < 2 or player.inv.count("nails") <= 0:
+			return
+		player.inv.remove("plank", 2)
+		player.inv.remove("nails", 1)
+		d.broken = false
+		d.open = false
+		d.angle = 0.0
+		d.hp = 25.0
+		changed[d.id] = true
+		if d.node != null:
+			d.node.queue_free()
+			d.node = null
+		player.skills.gain("carpentry", 10)
+		_say("New door hung. Close it, lock it (L)"))
+
+
 func _remove_board(d: Dictionary) -> void:
 	if d.boards.is_empty():
 		return
@@ -482,6 +569,16 @@ func _input(e: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			if act.is_empty():
 				use(d)
+	elif (e as InputEventKey).keycode == KEY_L:
+		var d = nearest(1.8)
+		if d != null and act.is_empty():
+			get_viewport().set_input_as_handled()
+			lock(d)
+	elif (e as InputEventKey).keycode == KEY_X:
+		var d = nearest(1.8)
+		if d != null and d.broken and act.is_empty():
+			get_viewport().set_input_as_handled()
+			fix(d)
 	elif (e as InputEventKey).keycode == KEY_B:
 		var d = nearest(1.8)
 		if d != null and act.is_empty():
@@ -495,7 +592,7 @@ func save_state() -> Dictionary:
 	var out := {}
 	for id in changed:
 		var d: Dictionary = by_id[id]
-		out[id] = [1 if d.open else 0, 1 if d.broken else 0, d.boards.size(), 1 if d.sealed else 0, 1 if d.nailed else 0, d.out]
+		out[id] = [1 if d.open else 0, 1 if d.broken else 0, d.boards.size(), 1 if d.sealed else 0, 1 if d.nailed else 0, d.out, 1 if d.get("mine", false) else 0]
 	return out
 
 
@@ -513,6 +610,7 @@ func load_state(s: Dictionary) -> void:
 		d.sealed = int(v[3]) == 1
 		d.nailed = int(v[4]) == 1
 		d.out = float(v[5])
+		d.mine = v.size() > 6 and int(v[6]) == 1
 		d.angle = d.oa if d.open else 0.0
 		changed[id] = true
 

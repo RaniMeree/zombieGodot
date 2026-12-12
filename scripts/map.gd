@@ -189,6 +189,15 @@ func _draw_full() -> void:
 	full.draw_texture(tex, Vector2.ZERO)
 	full.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	var you := _you()
+	var gr := get_tree().get_first_node_in_group("gear")
+	if gr:  # supply drops you heard of on the radio, until they're emptied
+		for s in gr.drops:
+			if s.items is Dictionary and s.items.is_empty():
+				continue
+			var o := Vector2(s.pos.x - 2063.0, s.pos.z + 1163.0)
+			var dp := mid + Vector2(o.x - center.x, center.y - o.y) * k
+			full.draw_circle(dp, 7.0, Color("#4f5e3a"))
+			full.draw_arc(dp, 7.0, 0.0, TAU, 16, Color("#e8e4da"), 2.0)
 	var sp := mid + Vector2(you.x - center.x, center.y - you.y) * k
 	_arrow(full, sp, -_face(), 11.0)
 	var f := ThemeDB.fallback_font

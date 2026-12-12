@@ -319,6 +319,15 @@ func _use(id: String) -> void:
 	if player.weapons.DATA.has(id) or player.weapons.BOOM.is_throw(id):
 		player.weapons.hold("fists" if player.weapons.current == id else id)
 		return
+	if id == "generator" or id == "radio":
+		var gr := get_tree().get_first_node_in_group("gear")
+		if gr:
+			close()
+			if id == "generator":
+				gr.place_generator()
+			else:
+				gr.listen()
+		return
 	if it.has("make"):
 		var bm := get_tree().get_first_node_in_group("boom")
 		if bm:
