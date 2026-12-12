@@ -173,6 +173,7 @@ func _ready() -> void:
 			gr.load_state(sv.loaded_data.gens)
 		var mp := preload("res://scripts/map.gd").new()
 		add_child(mp)
+		add_child(preload("res://scripts/sound.gd").new())
 		var brd := preload("res://scripts/birds.gd").new()
 		brd.add_to_group("birds")
 		add_child(brd)

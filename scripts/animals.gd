@@ -646,6 +646,13 @@ func _process(dt: float) -> void:
 			continue
 		if a.node == null:
 			_build(a)
+		if a.alive and not a.wild and (a.kind == "hen" or a.kind == "cow"):  # clucks and moos: you hear them, and so do the dead
+			a["sound_t"] = float(a.get("sound_t", randf_range(5.0, 25.0))) - dt
+			if a.sound_t <= 0.0:
+				a.sound_t = randf_range(8.0, 22.0) if a.kind == "hen" else randf_range(20.0, 45.0)
+				var sn := get_tree().get_first_node_in_group("sound")
+				if sn and a.node != null:
+					sn.play("cluck" if a.kind == "hen" else "moo", a.node.global_position + Vector3(0, 0.5, 0), 1.2)
 		if not a.alive:
 			a.dead_t += dt
 			_place(a)

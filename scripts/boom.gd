@@ -230,6 +230,8 @@ func throw_it(id: String) -> bool:
 		return false
 	var t := target()
 	player.inv.remove(id, 1)
+	if LIGHT.has(id):
+		_snd("fuse")
 	if player.body and player.body.has_method("play_once"):
 		player.body.play_once("Swing")
 	var mesh := throw_mesh(id)
@@ -291,7 +293,14 @@ func _rocket(o: Dictionary, dt: float) -> void:
 
 # ---------- what happens where it lands ----------
 
+func _snd(name: String, at := Vector3.INF, vol := 1.0) -> void:
+	var s := get_tree().get_first_node_in_group("sound")
+	if s:
+		s.play(name, at, vol)
+
+
 func blast(at: Vector3, power := 1.0) -> void:
+	_snd("boom", at, 2.5 * power)
 	_tank_chain(at, 3.0 * power)
 	var r := R_BLAST * power
 	# A fireball, a flash, a black mark on the ground and smoke rising for a while.
@@ -509,6 +518,7 @@ func _process(dt: float) -> void:
 				if o.beep <= 0.0:
 					o.beep = maxf(0.2, 1.0 - o.t / TIMER)
 					_noise(o.to, 45.0)
+					_snd("beep", o.mesh.global_position, 1.5)
 				if o.t > TIMER:
 					live.erase(o)
 					o.mesh.queue_free()

@@ -162,8 +162,26 @@ func _say(t: String) -> void:
 
 # ---------- each frame ----------
 
+func _snd(name: String, at := Vector3.INF, vol := 1.0) -> void:
+	var s := get_tree().get_first_node_in_group("sound")
+	if s:
+		s.play(name, at, vol)
+
+
+## Are you under a roof? (the shot rings in a room instead of echoing down the street)
+func _inside() -> bool:
+	var a: Vector3 = player.global_position + Vector3(0, 1.8, 0)
+	var q := PhysicsRayQueryParameters3D.create(a, a + Vector3(0, 8, 0), 1)
+	q.exclude = [player.get_rid()]
+	return not get_world_3d().direct_space_state.intersect_ray(q).is_empty()
+
+
 func tick(dt: float, trigger: bool, trigger_pressed: bool, aiming: bool) -> void:
 	cool -= dt
+	var sn := get_tree().get_first_node_in_group("sound")
+	if sn:  # the electric saw's motor runs while you hold the button
+		var sawing: bool = current == "esaw" and trigger and wear.get(current, 1) > 0 and player.alive
+		sn.saw_run(sawing, sawing and swing_hit_t >= 0.0)
 	var bld := get_tree().get_first_node_in_group("build")
 	if bld and bld.on:  # the click builds instead
 		trigger = false
@@ -217,9 +235,11 @@ func reload() -> void:
 		return
 	reload_t = g.reload
 	player.body.play_once("Reload", g.reload)
+	_snd("click")
 
 
 func _finish_reload() -> void:
+	_snd("click")
 	var g: Dictionary = DATA[current].gun
 	var need: int = g.mag - loaded.get(current, 0)
 	var take: int = 1 if g.get("shell", false) else mini(need, ammo(g.ammo))
@@ -241,6 +261,8 @@ func _swing(m: Dictionary) -> void:
 		return
 	cool = m.time
 	swing_hit_t = m.time * 0.45
+	if current != "esaw":
+		_snd("whoosh")
 	player.face_aim()
 	player.body.play_once("Swing", m.time)
 	player.stamina = maxf(0.0, player.stamina - 2.0)
@@ -266,6 +288,8 @@ func _melee_land() -> void:
 		hits += 1
 		if n.has_method("melee_hit"):
 			n.melee_hit(m.dmg, m.crit, player.sneaking, dv.normalized())
+		if hits == 1:
+			_snd("sawbite" if current == "esaw" else "flesh" if n.get("alive") != null else "thud")
 	# Other survivors in the arc (not teammates): the relay passes the blow on.
 	var net := get_tree().get_first_node_in_group("net")
 	if net and net.online():
@@ -316,6 +340,7 @@ func _fire(g: Dictionary, aiming: bool) -> void:
 			reload()
 		else:
 			_say("Click. No %s" % AMMO_NAMES[g.ammo])
+		_snd("click")
 		return
 	loaded[current] -= 1
 	cool = g.time
@@ -325,7 +350,10 @@ func _fire(g: Dictionary, aiming: bool) -> void:
 	var aim_dir := -cam.global_basis.z
 	var muzzle := _muzzle()
 	var spread: float = g.spread * (1.0 if aiming else 2.5)
+	var kind := "rocket" if g.get("rocket", false) else "shotgun" if g.get("shell", false) else "big" if g.get("big", false) else "rifle" if g.get("auto", false) else "pistol"
+	_snd("gun_" + kind + ("_in" if _inside() else ""))
 	if g.get("rocket", false):  # straight and fast, it blows up on the first thing it meets (boom.gd)
+		_snd("whoosh")
 		var bm := get_tree().get_first_node_in_group("boom")
 		if bm:
 			bm.launch_rocket(muzzle, aim_dir, g.range)
@@ -358,8 +386,12 @@ func _fire(g: Dictionary, aiming: bool) -> void:
 				tgt.shot_hit(g.dmg, r.position, dir)
 			else:
 				_impact(r.position, r.normal)
+				var hv := 1.0 / (1.0 + pow(start.distance_to(r.position) / 9.0, 2.0))
 				if c is StaticBody3D:  # not on cars: they drive away
 					_hole(r.position, r.normal)
+					_snd("hit_wall", r.position, hv * 2.0)
+				else:
+					_snd("hit_metal", r.position, hv * 2.0)
 		_tracer(muzzle, hit_at)
 	flash.global_position = muzzle
 	flash.visible = true

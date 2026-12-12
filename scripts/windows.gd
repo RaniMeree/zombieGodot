@@ -154,6 +154,9 @@ func shatter(w: Dictionary) -> void:
 		return
 	w.broken = true
 	changed[w.id] = true
+	var sn := get_tree().get_first_node_in_group("sound")
+	if sn and w.has("pos"):
+		sn.play("glass", w.pos, 1.5)
 	if w.node != null:
 		_rebuild(w)
 

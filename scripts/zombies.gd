@@ -1,4 +1,5 @@
 extends Node3D
+const WT = preload("res://scripts/world_tiles.gd")
 ## The dead of the City: the browser game's zombie brain (zombies.js), ported.
 ##
 ## - Slow ones wander, fall in with others close by (packs), and the whole lot
@@ -76,6 +77,7 @@ func setup(city: Node, p) -> void:
 	_window(px, pz)
 	_load_spots()
 	_bodies(px, pz)
+	_load_world_bodies()
 	spawn(COUNT, px, pz, 12.0, CITY_RECT)
 	if night:
 		for i in range(FRESH_OUT):
@@ -213,10 +215,33 @@ func clear_near(at: Vector3, r: float) -> void:
 			z.queue_free()
 
 
+## Their growls (main.js zombieVoice): within 30 m, each its own pitch; the fresh and
+## the busy (chasing, attacking) more often. Muffled on another floor.
+func _voice(z, dt: float, d: float) -> void:
+	if d > 30.0:
+		return
+	if z.get_meta("voice_t", -1.0) < 0.0:
+		z.set_meta("voice_t", 1.0 + randf() * 8.0)
+		z.set_meta("pitch", randf_range(0.85, 1.25) if z.fresh else randf_range(0.7, 1.12))
+	var t: float = z.get_meta("voice_t") - dt
+	if t > 0.0:
+		z.set_meta("voice_t", t)
+		return
+	var busy: bool = z.chasing or z.attacking
+	t = (randf_range(1.0, 3.0) if busy else randf_range(3.0, 8.0)) if z.fresh else (randf_range(2.5, 6.5) if busy else randf_range(7.0, 19.0))
+	var sn := get_tree().get_first_node_in_group("sound")
+	if sn and not sn.growl(z, z.fresh, z.get_meta("pitch"), z.lv != player_level()):
+		t = 0.4 + randf()
+	z.set_meta("voice_t", t)
+
+
 ## Sunset: the sleepers pour out into the streets and fresh ones come out
 ## round you (more as the days go by).
 func on_nightfall(day_no: int) -> void:
 	night = true
+	var sn := get_tree().get_first_node_in_group("sound")
+	if sn:  # a far-off scream: the fresh ones waking
+		sn.play("scream", INF, 0.5)
 	var week := (day_no - 1) / 7
 	var n := mini(14 + 4 * week, 6 + 2 * day_no + 3 * week)
 	var pp: Vector3 = player.global_position
@@ -358,6 +383,74 @@ func _bodies(px: float, pz: float) -> void:
 		bodies.append([s.x, s.y, 0, -1e9, n, null])
 
 
+# ---------- the dead lying all over the map (export_out/bodies.json) ----------
+# In homes, shops and on the streets of every town, as in the browser game (corpses.js);
+# the City has its own (above). Kept in a 100 m grid; the ones within 150 m join
+# `bodies` (shown, and the dead come to eat them), far ones leave it again.
+
+const WGRID := 100.0
+var wgrid := {}  # Vector2i -> [[x, z, rot, eaten, y]]
+var wnear := {}  # Vector2i -> the body arrays added from that cell
+var t_wb := 0.0
+
+
+func _load_world_bodies() -> void:
+	var path: String = WT.DIR + "bodies.json"
+	if not FileAccess.file_exists(path):
+		return
+	var arr = JSON.parse_string(FileAccess.get_file_as_string(path))
+	if not arr is Array:
+		return
+	for r in arr:
+		var x := float(r[0])
+		var z := float(r[1])
+		if absf(x + 2063.0) < 420.0 and absf(z - 1163.0) < 420.0:
+			continue  # the old City: the new one has its own
+		var g := WT.to_godot(x, z)
+		var k := Vector2i(floori(g.x / WGRID), floori(g.z / WGRID))
+		if not wgrid.has(k):
+			wgrid[k] = []
+		wgrid[k].append([g.x, g.z, float(r[2]), int(r[3]), float(r[4]) - 0.04])
+
+
+func _world_bodies(dt: float, px: float, pz: float) -> void:
+	t_wb -= dt
+	if t_wb > 0.0:
+		return
+	t_wb = 2.0
+	if wgrid.is_empty() and wnear.is_empty():
+		return
+	var c := Vector2i(floori(px / WGRID), floori(pz / WGRID))
+	for k in wnear.keys():
+		if absi(k.x - c.x) > 2 or absi(k.y - c.y) > 2:
+			var busy := false
+			for b in wnear[k]:
+				if b[2] > 0:
+					busy = true
+			if busy:
+				continue
+			for b in wnear[k]:
+				if b[5] != null:
+					b[5].queue_free()
+				b[4].queue_free()
+				bodies.erase(b)
+			wnear.erase(k)
+	for i in range(-1, 2):
+		for j in range(-1, 2):
+			var k := Vector2i(c.x + i, c.y + j)
+			if wnear.has(k) or not wgrid.has(k):
+				continue
+			wnear[k] = []
+			for r in wgrid[k]:
+				var n := Node3D.new()
+				n.position = Vector3(r[0], r[4], r[1])
+				n.rotation.y = r[2]
+				add_child(n)
+				var b := [r[0], r[1], 0, -1e9 if r[4] < 0.5 else 1e18, n, null, r[3] == 1]  # upstairs: nobody comes to eat
+				bodies.append(b)
+				wnear[k].append(b)
+
+
 func _body_shown(b: Array, px: float, pz: float) -> void:
 	var near := absf(b[0] - px) < SHOW and absf(b[1] - pz) < SHOW
 	if near and b[5] == null and made_this_frame < 2:
@@ -370,7 +463,7 @@ func _body_shown(b: Array, px: float, pz: float) -> void:
 		c.ref_clip = "anim_idle"
 		c.height = 1.75
 		c.with_hand = false
-		c.tint = Color(0.55, 0.5, 0.5, 0.35)
+		c.tint = Color(0.48, 0.12, 0.1, 0.6) if b.size() > 6 and b[6] else Color(0.55, 0.5, 0.5, 0.35)  # half eaten: raw red
 		b[4].add_child(c)
 		var a: Animation = c.anim.get_animation("Death")
 		c.once = "Death"
@@ -402,7 +495,7 @@ func _find_body(z) -> void:
 	var bd := 14.0
 	for b in bodies:
 		var d := Vector2(b[0] - z.position.x, b[1] - z.position.z).length()
-		if d < bd and b[2] < 3:
+		if d < bd and b[2] < 3 and b[3] < 1e17:
 			bd = d
 			best = b
 	if best != null:
@@ -702,6 +795,7 @@ func _process(dt: float) -> void:
 	if stage_t <= 0.0:
 		stage_t = 4.0
 		_stage_feeds(px, pz)
+	_world_bodies(dt, px, pz)
 	for b in bodies:
 		_body_shown(b, px, pz)
 
@@ -726,6 +820,8 @@ func _process(dt: float) -> void:
 		z.shown = shown
 		if z.body != null:
 			z.body.visible = shown
+			if z.alive and shown:
+				_voice(z, dt, Vector2(dxp, dzp).length())
 		if not z.alive:
 			z.dead_t += dt
 			continue
