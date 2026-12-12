@@ -390,6 +390,37 @@ func on_ray(start: Vector3, dir: Vector3, max_t: float) -> int:
 	return n
 
 
+## Does the straight line from `a` to `b` pass through a window (whole, broken or
+## boarded)? Reaching for things: you can't open a fridge from the street through a window.
+func crosses(a: Vector3, b: Vector3) -> bool:
+	var d := b - a
+	var len := d.length()
+	if len < 0.01:
+		return false
+	var dir := d / len
+	var seen := {}
+	var t := 0.0
+	while t <= len + GRID * 0.5:
+		var p := a + dir * minf(t, len)
+		var c := Vector2i(floori(p.x / GRID), floori(p.z / GRID))
+		for w in grid.get(c, []):
+			if seen.has(w.id):
+				continue
+			seen[w.id] = true
+			var nv := _n(w)
+			var dn := dir.dot(nv)
+			if absf(dn) < 0.01:
+				continue
+			var tt: float = (w.pos - a).dot(nv) / dn
+			if tt < 0.0 or tt > len:
+				continue
+			var hp: Vector3 = a + dir * tt
+			if absf((hp - w.pos).dot(_dir(w))) <= float(w.w) / 2.0 + 0.1 and absf(hp.y - w.pos.y) <= (Y1 - Y0) / 2.0 + 0.4:
+				return true
+		t += GRID * 0.5
+	return false
+
+
 ## A swing in front of you: the nearest whole pane within reach breaks.
 func in_swing(at: Vector3, fwd: Vector3, reach: float) -> bool:
 	var w = nearest(at + fwd * (reach * 0.6), reach)
