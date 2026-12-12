@@ -349,6 +349,22 @@ func _go_story() -> void:
 
 
 func _go() -> void:
+	if user_id != "" and token != "":  # the survivor kept with your account, when it is newer than this computer's
+		_say("Fetching your survivor...")
+		var cl := preload("res://scripts/cloud.gd").new()
+		add_child(cl)
+		cl.sb_url = sb_url
+		cl.sb_key = sb_key
+		cl.token = token
+		cl.user_id = user_id
+		var cs = await cl.pull()
+		var path := "user://survivor_%s.json" % user_id.substr(0, 8)
+		var mine = JSON.parse_string(FileAccess.get_file_as_string(path)) if FileAccess.file_exists(path) else null
+		if cs is Dictionary and (not mine is Dictionary or float(cs.get("at", 0)) > float(mine.get("at", 0))):
+			var f := FileAccess.open(path, FileAccess.WRITE)
+			f.store_string(JSON.stringify(cs))
+			f.close()
+		cl.queue_free()
 	if preview:
 		preview.queue_free()
 	cam.queue_free()

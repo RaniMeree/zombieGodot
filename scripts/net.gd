@@ -4,8 +4,9 @@ extends Node
 ## relay passes it on. Others are drawn 120 ms in the past, exactly between the
 ## two updates either side of that moment, so they never slide.
 ##
-## The server: --server=ws://host:port/mp (default: the local test relay,
-## ws://127.0.0.1:8095/mp, which `node server/server.mjs` starts). --offline:
+## The server: the real one (Render), or --server=ws://host:port/mp; --local is the
+## local test relay (ws://127.0.0.1:8095/mp, which `node server/server.mjs` starts).
+## Test runs (--skipmenu) use the local relay unless --server is given. --offline:
 ## no network at all. When the server is not there the game simply plays
 ## offline and tries again every 4 seconds.
 ##
@@ -20,7 +21,9 @@ const MELEE_AT := Vector3(0, 0, 0.08)
 
 signal event(m: Dictionary)   # chat, shout, team, gift, trade, hurt, healed ...
 
-var url := "ws://127.0.0.1:8095/mp"
+const REAL := "wss://zombie-ugo0.onrender.com/mp"
+const LOCAL := "ws://127.0.0.1:8095/mp"
+var url := REAL
 var ws: WebSocketPeer
 var state := -1                # last WebSocketPeer state
 var retry := 0.0
@@ -40,7 +43,10 @@ var bot_t := 3.0
 
 func _ready() -> void:
 	add_to_group("net")
-	for a in OS.get_cmdline_user_args():
+	var ua := OS.get_cmdline_user_args()
+	if "--local" in ua or "--skipmenu" in ua:
+		url = LOCAL
+	for a in ua:
 		if a.begins_with("--server="):
 			url = a.substr(9)
 		if a.begins_with("--name="):

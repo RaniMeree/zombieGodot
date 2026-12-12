@@ -13,6 +13,24 @@ var file := "user://survivor.json"
 var t := EVERY
 
 
+var cloud = null       # cloud.gd: the copy kept with your account
+var push_t := 120.0
+var last := {}
+
+
+## Keep the survivor with your account too (signed in, not a test run).
+func go_online(account: String) -> void:
+	if account == "":
+		return
+	var cl := preload("res://scripts/cloud.gd").new()
+	add_child(cl)
+	if await cl.auth(account):
+		cloud = cl
+		get_tree().set_auto_accept_quit(false)  # the last save goes up before the window closes
+	else:
+		cl.queue_free()
+
+
 func setup(p, c, account: String) -> void:
 	player = p
 	clock = c
@@ -75,6 +93,7 @@ func write() -> void:
 	var s = player.surv
 	var p: Vector3 = player.global_position
 	var d := {
+		"at": Time.get_unix_time_from_system(),
 		"v": 1, "items": player.inv.items, "bag": player.inv.bag, "worn": player.inv.worn,
 		"hold": player.weapons.current, "wear": player.weapons.wear, "loaded": player.weapons.loaded,
 		"hp": player.hp, "food": player.food, "water": player.water, "energy": s.energy, "temp": s.temp, "wet": s.wet,
@@ -129,6 +148,7 @@ func write() -> void:
 		return
 	f.store_string(JSON.stringify(d))
 	f.close()
+	last = d
 	DirAccess.rename_absolute(ProjectSettings.globalize_path(file + ".tmp"), ProjectSettings.globalize_path(file))
 
 
@@ -137,8 +157,24 @@ func _process(dt: float) -> void:
 	if t <= 0.0:
 		t = EVERY
 		write()
+	if cloud != null:
+		push_t -= dt
+		if push_t <= 0.0 and not last.is_empty():
+			push_t = 120.0
+			cloud.push(JSON.parse_string(JSON.stringify(last)))
+
+
+var closing := false
 
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_PREDELETE:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		write()
+		if cloud != null and not closing and not last.is_empty():
+			closing = true
+			var tm := get_tree().create_timer(8.0)  # no more than 8 seconds, then close anyway
+			tm.timeout.connect(func(): get_tree().quit())
+			await cloud.push(JSON.parse_string(JSON.stringify(last)))
+			get_tree().quit()
+	elif what == NOTIFICATION_PREDELETE:
 		write()

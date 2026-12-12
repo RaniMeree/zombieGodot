@@ -76,6 +76,7 @@ func _ready() -> void:
 		if testing:  # a test never touches your real survivor
 			sv.file = "user://survivor_test.json"
 		if not testing:
+			sv.go_online(str(profile.get("account", "")))
 			if not sv.load_into():
 				player.new_survivor(str(profile.get("persona", "survivor")))
 		var net := preload("res://scripts/net.gd").new()
