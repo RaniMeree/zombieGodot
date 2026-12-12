@@ -122,6 +122,9 @@ func _on_message(m: Dictionary) -> void:
 			offset = float(m.now) - Time.get_unix_time_from_system() * 1000.0
 			start = m.start
 			print("NET joined as %d (%s)" % [id, url])
+			event.emit(m)  # the shared world (share.gd) comes with it
+		"w":
+			event.emit(m)
 		"clock":
 			start = m.start
 		"s":

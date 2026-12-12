@@ -91,6 +91,9 @@ func _ready() -> void:
 		soc.net = net
 		soc.add_to_group("social")
 		add_child(soc)
+		var shr := preload("res://scripts/share.gd").new()
+		add_child(shr)
+		shr.setup(net, player)
 		if "--nettest" in args:
 			add_child(preload("res://scripts/net_test.gd").new())
 		# The rest of the browser game's world round the City (exported squares, loaded as you go).
