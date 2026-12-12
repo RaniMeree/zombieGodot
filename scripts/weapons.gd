@@ -35,6 +35,8 @@ var player  # player.gd
 var wear := {}                         # id -> uses left (melee)
 var loaded := {}                       # id -> rounds in the gun
 var current := "fists"
+var sawing := false   # the electric saw's motor is running (the button held)
+var chain_phase := 0.0
 var cool := 0.0                        # time until the next swing or shot
 var reload_t := 0.0                    # > 0 while reloading
 var swing_hit_t := -1.0                # when the swing lands
@@ -184,12 +186,12 @@ func tick(dt: float, trigger: bool, trigger_pressed: bool, aiming: bool) -> void
 	cool -= dt
 	var sn := get_tree().get_first_node_in_group("sound")
 	if sn:  # the electric saw's motor runs while you hold the button
-		var sawing: bool = current == "esaw" and trigger and wear.get(current, 1) > 0 and player.alive
-		sn.saw_run(sawing, sawing and swing_hit_t >= 0.0)
+		sn.saw_run(sawing, sawing and ready_t > 0.45)
 	var bld := get_tree().get_first_node_in_group("build")
 	if bld and bld.on:  # the click builds instead
 		trigger = false
 		trigger_pressed = false
+	sawing = current == "esaw" and trigger and wear.get(current, 1) > 0 and player.alive and reload_t <= 0.0
 	msg_t -= dt
 	if current != "fists" and player.inv.count(current) <= 0:
 		current = "fists"  # dropped or put away
@@ -224,6 +226,20 @@ func tick(dt: float, trigger: bool, trigger_pressed: bool, aiming: bool) -> void
 		var want := trigger if g.get("auto", false) else trigger_pressed
 		if want and cool <= 0.0:
 			_fire(g, aiming)
+	elif current == "esaw":
+		# The saw is not swung like a bat: hold the button, the motor runs and the chain
+		# goes round, and you push it forward into whatever is in front, biting again
+		# and again while you hold it there.
+		if trigger_pressed and wear.get(current, 1) <= 0:
+			_swing(d.melee)  # says the battery is flat
+		elif sawing and cool <= 0.0:
+			cool = 0.28
+			ready_t = 0.6
+			player.face_aim()
+			player.stamina = maxf(0.0, player.stamina - 0.6)
+			_melee_land()
+		elif sawing:
+			ready_t = maxf(ready_t, 0.3)
 	elif trigger_pressed and cool <= 0.0:
 		_swing(d.melee)
 
@@ -546,6 +562,9 @@ func _process(dt: float) -> void:
 	ready_t = maxf(0.0, ready_t - dt)
 	if held != null and is_instance_valid(player):
 		held.visible = player.alive  # dead: the weapon is not hovering over the body
+	if held != null and current == "esaw" and is_instance_valid(player):
+		_hold_saw(dt)
+		return
 	if held == null or not WM.is_gun(current) or not is_instance_valid(player):
 		return
 	var b := Basis(Vector3.UP, player.model.rotation.y)
@@ -567,6 +586,31 @@ func _process(dt: float) -> void:
 	held.global_transform = Transform3D(b, hand_pos + b * Vector3(0.0, -0.06, -0.04))  # the grip in the fist, not above it
 
 
+## The saw in both hands in front of you: pointing down at your side when the motor
+## is off; held out level and pushed forward while it runs, shaking with the motor,
+## the chain running round the bar.
+func _hold_saw(dt: float) -> void:
+	var b := Basis(Vector3.UP, player.model.rotation.y)
+	var on := sawing or ready_t > 0.0
+	if player.body.grip:
+		player.body.grip.on = true
+	var hand_pos: Vector3 = player.body.hand.global_position
+	if on:
+		var tms := Time.get_ticks_msec() / 1000.0
+		b = b * Basis(Vector3.RIGHT, clampf(player.pitch, -0.5, 0.3) - 0.12)
+		var shake := Vector3(sin(tms * 71.0), sin(tms * 53.0), 0) * 0.004 if sawing else Vector3.ZERO
+		var push := 0.06 + 0.03 * sin(tms * 9.0) if sawing else 0.0
+		held.global_transform = Transform3D(b, hand_pos + b * (Vector3(-0.06, -0.02, -0.1 - push) + shake))
+	else:
+		b = b * Basis(Vector3.RIGHT, -1.1)
+		held.global_transform = Transform3D(b, hand_pos + b * Vector3(0.0, -0.04, 0.02))
+	if sawing:
+		chain_phase += dt * 3.5
+		var chain := held.find_child("Chain", true, false) as Node3D
+		if chain:
+			WM.chain_place(chain, chain_phase)
+
+
 func _hold_model() -> void:
 	if held:
 		held.queue_free()
@@ -580,14 +624,14 @@ func _hold_model() -> void:
 	var holder := Node3D.new()
 	holder.name = "Held"
 	var s: float = 1.0 / player.body.body.scale.x
-	var rot: Basis = GUN_GRIP if WM.is_gun(current) else MELEE_GRIP
+	var rot: Basis = GUN_GRIP if WM.is_gun(current) or current == "esaw" else MELEE_GRIP
 	holder.transform = Transform3D(rot.scaled(Vector3.ONE * s), Vector3.ZERO)
 	var w: Node3D = BOOM.throw_mesh(current) if BOOM.is_throw(current) else WM.make(current)
 	w.position = GUN_AT if WM.is_gun(current) else MELEE_AT
 	holder.add_child(w)
 	player.body.hand.add_child(holder)
 	held = holder
-	if WM.is_gun(current):
+	if WM.is_gun(current) or current == "esaw":
 		holder.top_level = true  # placed by _process from the hand position, not turned by the hand
 		w.position = Vector3.ZERO
 

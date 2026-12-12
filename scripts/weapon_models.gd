@@ -83,12 +83,39 @@ static func make(id: String) -> Node3D:
 			_box(g, Vector3(0.05, 0.07, 0.22), Vector3(0, 0.04, 0.02), gunmetal)     # receiver
 			_box(g, Vector3(0.045, 0.1, 0.32), Vector3(0, -0.01, 0.27), wood, Vector3(0.18, 0, 0))  # stock
 			_muzzle(g, Vector3(0, 0.05, -0.68))
-		"esaw":  # an orange body, a grip on top, the bar and chain out the front
-			var orange := _m(Color(0.85, 0.42, 0.08), 0.5)
-			_box(g, Vector3(0.09, 0.12, 0.24), Vector3(0, 0.0, 0.0), orange)
-			_box(g, Vector3(0.03, 0.03, 0.14), Vector3(0, 0.09, 0.02), poly)
-			_box(g, Vector3(0.012, 0.06, 0.42), Vector3(0, 0.0, -0.32), steel)
-			_box(g, Vector3(0.016, 0.07, 0.42), Vector3(0, 0.0, -0.32), _m(Color(0.25, 0.25, 0.26), 0.6, 0.6))
+		"esaw":  # a battery chainsaw: rounded orange body, rear grip, a loop handle over the top,
+			# a hand guard, the battery pack, the bar with a rounded nose and the chain's teeth round it
+			var orange := _m(Color(0.86, 0.4, 0.07), 0.45)
+			var black := _m(Color(0.07, 0.07, 0.08), 0.85)
+			var bar_m := _m(Color(0.62, 0.64, 0.66), 0.35, 0.8)
+			_cyl(g, 0.06, 0.06, 0.22, Vector3(0, 0.0, -0.02), orange, "z")            # the motor housing
+			_box(g, Vector3(0.1, 0.09, 0.16), Vector3(0, -0.035, 0.0), orange)
+			_box(g, Vector3(0.085, 0.07, 0.1), Vector3(0, 0.07, 0.04), black)            # the battery on top
+			_box(g, Vector3(0.09, 0.012, 0.1), Vector3(0, 0.107, 0.04), _m(Color(0.86, 0.4, 0.07), 0.45))
+			_cyl(g, 0.016, 0.016, 0.13, Vector3(0, -0.02, 0.15), black, "z")           # the rear grip
+			_box(g, Vector3(0.02, 0.03, 0.02), Vector3(0, -0.045, 0.12), black)          # the trigger
+			# the loop handle over the top, from one side down to the other
+			for i in range(7):
+				var a2 := PI * float(i) / 6.0
+				_box(g, Vector3(0.018, 0.018, 0.034), Vector3(cos(a2) * 0.075, 0.03 + sin(a2) * 0.1, -0.09), black, Vector3(0, 0, a2))
+			_box(g, Vector3(0.11, 0.1, 0.008), Vector3(0, 0.07, -0.135), black)        # the hand guard
+			# the bar: flat steel with a rounded nose
+			_box(g, Vector3(0.008, 0.055, 0.36), Vector3(0, -0.005, -0.31), bar_m)
+			_cyl(g, 0.0275, 0.0275, 0.008, Vector3(0, -0.005, -0.49), bar_m, "x")
+			_cyl(g, 0.006, 0.006, 0.01, Vector3(0, -0.005, -0.49), black, "x")           # the nose sprocket
+			# the chain: teeth round the bar (weapons.gd runs them round while the motor is on)
+			var chain := Node3D.new()
+			chain.name = "Chain"
+			g.add_child(chain)
+			var tooth := _m(Color(0.2, 0.2, 0.21), 0.4, 0.9)
+			for i in range(34):
+				var mi := MeshInstance3D.new()
+				var bm := BoxMesh.new()
+				bm.size = Vector3(0.014, 0.012, 0.016)
+				mi.mesh = bm
+				mi.material_override = tooth
+				chain.add_child(mi)
+			chain_place(chain, 0.0)
 		"rpg":  # an olive tube with a grip and a sight
 			var olive := _m(Color(0.29, 0.35, 0.2), 0.6)
 			_cyl(g, 0.045, 0.045, 1.0, Vector3(0, 0.07, -0.15), olive, "z")
@@ -124,6 +151,33 @@ static func make(id: String) -> Node3D:
 		if c is GeometryInstance3D:
 			(c as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return g
+
+
+## The chain's teeth round the bar, `phase` metres along (it loops every lap).
+static func chain_place(chain: Node3D, phase: float) -> void:
+	var L := 0.36   # the straight run
+	var r := 0.031  # round the nose and round the drive sprocket
+	var z0 := -0.13
+	var lap := 2.0 * L + 2.0 * PI * r
+	var n := chain.get_child_count()
+	for i in range(n):
+		var d := fposmod(phase + lap * float(i) / n, lap)
+		var p: Vector3
+		var ang := 0.0
+		if d < L:  # along the top, out to the nose
+			p = Vector3(0, -0.005 + r, z0 - d)
+		elif d < L + PI * r:  # round the nose
+			ang = (d - L) / r
+			p = Vector3(0, -0.005 + r * cos(ang), z0 - L - r * sin(ang) * 0.6)
+		elif d < 2.0 * L + PI * r:  # back along the bottom
+			p = Vector3(0, -0.005 - r, z0 - L + (d - L - PI * r))
+			ang = PI
+		else:  # round the drive sprocket in the body
+			ang = PI + (d - 2.0 * L - PI * r) / r
+			p = Vector3(0, -0.005 + r * cos(ang), z0 - r * sin(ang) * 0.6)
+		var t := chain.get_child(i) as Node3D
+		t.position = p
+		t.rotation = Vector3(ang, 0, 0)
 
 
 static func _muzzle(g: Node3D, at: Vector3) -> void:

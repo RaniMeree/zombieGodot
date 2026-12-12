@@ -479,7 +479,7 @@ func _animate() -> void:
 	var sp := Vector2(velocity.x, velocity.z).length()
 	if sneaking:
 		body.play("CrouchWalk" if sp > 0.2 else "CrouchIdle", clampf(sp / 1.3, 0.7, 1.4))
-	elif (aiming or weapons.ready_t > 0.0) and weapons.is_gun() and sp < 2.6:
+	elif (aiming or weapons.ready_t > 0.0) and (weapons.is_gun() or weapons.current == "esaw") and sp < 2.6:
 		body.play("Aim")
 	elif sp > 2.8:
 		body.play("Run", clampf(sp / 5.6, 0.8, 1.35))
