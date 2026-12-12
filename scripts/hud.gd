@@ -203,7 +203,12 @@ func _process(_dt: float) -> void:
 			bars.text = ("YOU FROZE TO DEATH." if player.surv.froze else ("THE BITE TOOK YOU. YOU TURNED." if player.surv.turned else "YOU DIED.")) + ("  Press Enter to get up again" if player.death_t > 3.5 else "")
 		weapon.text = player.weapons.msg if player.weapons.msg_t > 0.0 else ""  # the cards show the rest
 		dot.visible = player.alive and player.in_car == null and not scope.visible  # always on: what it points at is what E picks
-		dot.spread = maxf(dot.spread, clampf(player.hvel.length() / 7.0, 0.0, 0.6) + (0.5 if player.weapons.cool > 0.2 and player.weapons.ready_t > 2.3 else 0.0))
+		# the ring opens to the real spread of the next shot (moving, in the air, a hot spray)
+		var gd: Dictionary = player.weapons.DATA.get(player.weapons.current, {}).get("gun", {})
+		var want_sp := clampf(player.hvel.length() / 7.0, 0.0, 0.6)
+		if not gd.is_empty():
+			want_sp = clampf(player.weapons.spread_now(gd, player.aiming) / 0.06, 0.0, 1.0)
+		dot.spread = maxf(dot.spread, want_sp)
 		prompt.position = Vector2(vp.x / 2.0 - 300.0, vp.y * 0.62)
 		prompt.text = ""
 		var lt := get_tree().get_first_node_in_group("loot")

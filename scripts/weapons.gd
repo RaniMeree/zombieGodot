@@ -53,6 +53,8 @@ var msg_t := 0.0
 
 
 func _ready() -> void:
+	if "--recoiltest" in OS.get_cmdline_user_args():
+		get_tree().create_timer(25.0).timeout.connect(_recoil_test)
 	if "--holes" in OS.get_cmdline_user_args():
 		get_tree().create_timer(9.0).timeout.connect(_test_holes)
 	flash = OmniLight3D.new()
@@ -185,6 +187,11 @@ func _inside() -> bool:
 
 func tick(dt: float, trigger: bool, trigger_pressed: bool, aiming: bool) -> void:
 	cool -= dt
+	heat = maxf(0.0, heat - dt * (3.5 if not trigger else 1.2))
+	if not trigger and cool < -0.15:
+		in_row = 0
+	gun_kick = maxf(0.0, gun_kick - dt * 7.0)
+	bolt_t -= dt
 	var sn := get_tree().get_first_node_in_group("sound")
 	if sn:  # the electric saw's motor runs while you hold the button
 		sn.saw_run(sawing, sawing and ready_t > 0.45)
@@ -364,6 +371,29 @@ func _wall_between(a: Vector3, b: Vector3, target: Node) -> bool:
 # ---------- guns ----------
 
 var ready_t := 0.0  # > 0: the gun stays up in your hands after a shot from the hip
+var heat := 0.0     # how hot the spray is: each shot adds, it cools in a moment (spread, sway)
+var in_row := 0     # shots in this burst (the recoil pattern)
+var gun_kick := 0.0 # the gun jumping back in the hands, springs back
+var bolt_t := 0.0   # working the bolt: no shot until it is home
+# How much each shot heats the aim: [heat added, how far a burst climbs and wanders]
+const HEAT := {"pistol": 0.45, "rifle": 0.22, "shotgun": 0.9, "sniper50": 1.6, "rpg": 0.8, "devrpg": 0.3}
+
+
+## The spread a shot would have now (radians): the gun's own, from the hip wider,
+## moving or in the air much wider, crouched tighter, a hot spray wider. A sniper
+## without the scope is a guess.
+func spread_now(g: Dictionary, aiming: bool) -> float:
+	var s: float = g.spread * (1.0 if aiming else 2.5)
+	var mv: float = player.hvel.length()
+	var move_k := 1.0 + clampf(mv / 1.6, 0.0, 3.5)
+	if not player.is_on_floor():
+		move_k *= 3.0
+	if player.sneaking:
+		move_k *= 0.7
+	s *= move_k * (1.0 + heat * 1.4)
+	if g.get("scope", false) and (not aiming or player.unscope_t > 0.0):
+		s = maxf(s, 0.09)
+	return s
 
 
 func _fire(g: Dictionary, aiming: bool) -> void:
@@ -385,7 +415,7 @@ func _fire(g: Dictionary, aiming: bool) -> void:
 	var origin := cam.global_position
 	var aim_dir := -cam.global_basis.z
 	var muzzle := _muzzle()
-	var spread: float = g.spread * (1.0 if aiming else 2.5)
+	var spread: float = spread_now(g, aiming)
 	var kind := "rocket" if g.get("rocket", false) else "shotgun" if g.get("shell", false) else "big" if g.get("big", false) else "rifle" if g.get("auto", false) else "pistol"
 	_snd("gun_" + kind + ("_in" if _inside() else ""))
 	if g.get("rocket", false):  # straight and fast, it blows up on the first thing it meets (boom.gd)
@@ -439,8 +469,36 @@ func _fire(g: Dictionary, aiming: bool) -> void:
 	flash.global_position = muzzle
 	flash.visible = true
 	flash_t = 0.05
-	player.kick(g.get("kick", 0.02))
+	_recoil(g)
 	_make_noise(player.global_position, g.noise)
+
+
+## Recoil: a burst climbs and, held long enough, wanders side to side in a pattern you
+## learn to pull against; the first shot after a pause is clean. A .50 slams into the
+## shoulder: it shoves you back, jolts the view, takes the eye off the scope, and the
+## bolt has to be worked before the next shot.
+func _recoil(g: Dictionary) -> void:
+	var k: float = g.get("kick", 0.02)
+	in_row += 1
+	heat = minf(heat + float(HEAT.get(current, 0.4)), 4.0)
+	var up := k * (1.0 + minf(in_row, 8) * 0.05) * (0.4 if in_row > 9 else 1.0)  # climbs, then levels off
+	var side := randf_range(-k, k) * 0.25
+	if g.get("auto", false) and in_row > 4:
+		side += (1.0 if (in_row / 5) % 2 == 0 else -1.0) * k * 0.7  # the spray swings one way, then the other
+	player.kick_dir(up, side)
+	gun_kick = 1.0
+	if g.get("big", false):
+		var back: Vector3 = -player.facing_dir()
+		player.shove(back * (2.0 if player.sneaking else 4.0), 1.0)
+		gun_kick = 1.8
+		bolt_t = float(g.time)
+		player.unscope_t = float(g.time) * 0.85
+		get_tree().create_timer(0.35).timeout.connect(func(): _snd("reload"))  # the bolt up, back...
+		get_tree().create_timer(0.75).timeout.connect(func(): _snd("click"))   # ...forward and down
+		_say("Working the bolt")
+	elif g.get("shell", false):
+		player.shove(-player.facing_dir() * 0.8, 0.35)
+		get_tree().create_timer(0.35).timeout.connect(func(): _snd("reload"))  # pump
 
 
 ## A bullet meeting another survivor before the wall: where on them it hit
@@ -584,7 +642,9 @@ func _process(dt: float) -> void:
 	else:
 		b = b * Basis(Vector3.RIGHT, -0.75)
 	var hand_pos: Vector3 = player.body.hand.global_position
-	held.global_transform = Transform3D(b, hand_pos + b * Vector3(0.0, -0.06, -0.04))  # the grip in the fist, not above it
+	# the gun jumps back and up in the hands with each shot and settles again
+	var kb := b * Basis(Vector3.RIGHT, gun_kick * 0.12)
+	held.global_transform = Transform3D(kb, hand_pos + b * Vector3(0.0, -0.06 + gun_kick * 0.01, -0.04 + gun_kick * 0.045))  # the grip in the fist, not above it
 
 
 ## The saw in both hands in front of you: pointing down at your side when the motor
@@ -650,3 +710,52 @@ func _test_holes() -> void:
 			_hole(r.position, r.normal)
 			n += 1
 	print("HOLES made ", n)
+
+
+## Test hook (--recoiltest): a burst from the army rifle (how the aim climbs and
+## wanders, how the spread grows), then the .50: the shove back, the eye off the
+## scope, no second shot while the bolt is worked.
+func _recoil_test() -> void:
+	for id in ["rifle", "sniper50", "pistol"]:
+		player.inv.give(id)
+	player.inv.give("ammo556", 60)
+	player.inv.give("ammo50", 10)
+	player.inv.give("ammo9", 30)
+	hold("rifle")
+	loaded["rifle"] = 30
+	player.force_aim = true
+	await get_tree().create_timer(1.0).timeout
+	var p0: float = player.pitch
+	var y0: float = player.yaw
+	var g: Dictionary = DATA["rifle"].gun
+	print("RECOIL rifle first-shot spread %.4f (standing, aimed)" % spread_now(g, true))
+	for i in range(14):
+		cool = 0.0
+		_fire(g, true)
+		tick(0.11, true, false, true)
+		if i in [0, 3, 7, 13]:
+			print("RECOIL rifle shot %d: climb %.3f rad, sideways %.3f rad, heat %.2f, next spread %.4f" % [i + 1, player.pitch - p0, player.yaw - y0, heat, spread_now(g, true)])
+	for k in range(20):
+		tick(0.05, false, false, true)
+	print("RECOIL rifle after 1 s rest: heat %.2f, spread %.4f" % [heat, spread_now(g, true)])
+	player.hvel = Vector3(4.5, 0, 0)
+	print("RECOIL rifle running: spread %.4f" % spread_now(g, true))
+	player.hvel = Vector3.ZERO
+	hold("sniper50")
+	loaded["sniper50"] = 5
+	await get_tree().create_timer(1.0).timeout
+	var at: Vector3 = player.global_position
+	var g5: Dictionary = DATA["sniper50"].gun
+	print("RECOIL sniper scoped spread %.4f, from the hip %.4f" % [spread_now(g5, true), spread_now(g5, false)])
+	cool = 0.0
+	var l0: int = loaded["sniper50"]
+	_fire(g5, true)
+	print("RECOIL sniper fired: cool %.2f s, eye off scope %.2f s, shake %.2f" % [cool, player.unscope_t, player.shake])
+	await get_tree().create_timer(0.4).timeout
+	print("RECOIL sniper pushed back %.2f m" % player.global_position.distance_to(at))
+	tick(0.0, false, true, true)
+	print("RECOIL sniper second shot during the bolt fired: %s" % (loaded["sniper50"] < l0 - 1))
+	await get_tree().create_timer(1.2).timeout
+	tick(0.0, false, true, true)
+	print("RECOIL sniper shot after the bolt fired: %s" % (loaded["sniper50"] < l0 - 1))
+	get_tree().quit()

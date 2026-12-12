@@ -265,8 +265,41 @@ func facing_dir() -> Vector3:
 
 ## Recoil: the view climbs a little with each shot.
 func kick(k: float) -> void:
-	pitch = clampf(pitch + k * 1.6, PITCH_DOWN, PITCH_UP)
-	yaw += randf_range(-k, k) * 0.6
+	kick_dir(k, randf_range(-k, k) * 0.6)
+
+
+## Recoil as shooters feel it: part of the climb stays (you pull the aim back down
+## yourself), and a sharper punch of the view that springs back by itself.
+var punch := Vector2.ZERO  # x: up, y: sideways (radians), springs back
+var shake := 0.0           # a heavy gun's jolt through the whole view
+var unscope_t := 0.0       # > 0: the eye is off the scope (working the bolt)
+
+
+func kick_dir(up: float, side: float) -> void:
+	pitch = clampf(pitch + up * 0.55, PITCH_DOWN, PITCH_UP)
+	yaw += side
+	punch += Vector2(up * 1.3, side * 0.6)
+
+
+## A heavy gun's recoil shoves you back a little.
+func shove(v: Vector3, jolt: float) -> void:
+	hvel += v
+	velocity += v
+	shake = maxf(shake, jolt)
+
+
+## How much the aim wanders now (radians): breathing, tired, hurt, right after a shot;
+## steadier crouched. None from the hip (the spread covers that).
+func sway_amount() -> float:
+	if not aiming:
+		return 0.0
+	var scoped: bool = weapons != null and weapons.DATA.get(weapons.current, {}).get("gun", {}).get("scope", false)
+	var a := 0.0035 if scoped else 0.0012
+	a *= 1.0 + (1.0 - stamina / 100.0) * 1.5
+	a *= 0.5 if sneaking else 1.0
+	if weapons != null:
+		a *= 1.0 + weapons.heat * 0.6
+	return a
 
 
 ## Zombie bites (stage 5) call this: armour softens it, and it may infect you.
@@ -505,13 +538,24 @@ func _process(dt: float) -> void:
 	hurt_t -= dt
 	cam_yaw.rotation.y = yaw
 	cam_pitch.rotation.x = pitch
+	# the aim wanders with your breathing (what the shot follows: it leaves from the camera)
+	var tt := Time.get_ticks_msec() / 1000.0
+	var sw := sway_amount()
+	cam_yaw.rotation.y += sin(tt * 0.9) * sw + sin(tt * 2.3) * sw * 0.3 + punch.y
+	cam_pitch.rotation.x += sin(tt * 1.7) * sw * 0.7 + punch.x
+	if shake > 0.0:
+		cam_yaw.rotation.y += randf_range(-1.0, 1.0) * shake * 0.02
+		cam_pitch.rotation.x += randf_range(-1.0, 1.0) * shake * 0.02
+		shake = maxf(0.0, shake - dt * 2.5)
+	punch = punch.lerp(Vector2.ZERO, minf(1.0, dt * 9.0))
+	unscope_t -= dt
 	if grabbed:  # wrestling with it: the view jerks about
 		cam_yaw.rotation.y += sin(Time.get_ticks_msec() / 45.0) * 0.025
 		cam_pitch.rotation.x += cos(Time.get_ticks_msec() / 53.0) * 0.02
 	var k := minf(1.0, dt * 10.0)
 	arm.spring_length = lerpf(arm.spring_length, 6.5 if in_car != null else (1.3 if aiming else 2.6), k)
 	arm.position.x = lerpf(arm.position.x, 0.65 if aiming else 0.5, k)
-	var scoped: bool = aiming and weapons != null and weapons.DATA.get(weapons.current, {}).get("gun", {}).get("scope", false)
+	var scoped: bool = aiming and unscope_t <= 0.0 and weapons != null and weapons.DATA.get(weapons.current, {}).get("gun", {}).get("scope", false)
 	cam.fov = lerpf(cam.fov, 12.0 if scoped else (50.0 if aiming else 70.0), k)
 	cam_pitch.position.y = lerpf(cam_pitch.position.y, 1.15 if sneaking else 1.6, k)
 
