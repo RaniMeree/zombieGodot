@@ -8,7 +8,7 @@ const DIR := "res://export_out/"
 const TILE := 120.0
 const GX0 := -5040.0
 const GZ0 := -3240.0
-const RANGE := 2  # squares around yours (5 x 5: 240 m each way)
+const RANGE := 1  # squares around yours (3 x 3; the fog hides what is further)
 ## Where the browser game's City (town B) stood: the Godot City takes its place,
 ## so the world is moved to put that spot on the Godot City's centre.
 const CITY_AT := Vector2(-2063.0, 1163.0)
@@ -22,7 +22,7 @@ var loaded := {}       # "i_j" -> Node3D
 var pending := {}      # "i_j" -> task id
 var results := {}      # "i_j" -> Node (from the worker)
 var lock := Mutex.new()
-var sets: Array = ["w"]
+var sets := {}         # "i_j" -> [set names with a file there] ("w" the start, "tA".. the towns and places)
 var player: Node3D
 
 
@@ -30,6 +30,18 @@ func _ready() -> void:
 	var f := FileAccess.open(DIR + "mats.json", FileAccess.READ)
 	if f:
 		mats_json = JSON.parse_string(f.get_as_text())
+	for file in DirAccess.get_files_at(DIR):
+		var base := file.get_basename()
+		if file.ends_with(".boxes.json"):
+			base = file.trim_suffix(".boxes.json")
+		elif not file.ends_with(".gltf"):
+			continue
+		var cut := base.find("_")
+		var key := base.substr(cut + 1)
+		var list: Array = sets.get(key, [])
+		if not base.substr(0, cut) in list:
+			list.append(base.substr(0, cut))
+		sets[key] = list
 	position = Vector3(-CITY_AT.x, -0.04, -CITY_AT.y)  # 4 cm down: the old ground stays under the City's own
 	# The ground everywhere (the old world is flat; hills and walls come as boxes).
 	var g := StaticBody3D.new()
@@ -126,8 +138,36 @@ func material(id: String, has_colors: bool) -> Material:
 	return m
 
 
-## Load one square's set (worker thread): the scene with real materials.
+## Load one square's set (worker thread): the baked square if there is one
+## (tools/bake_world.gd), else built from the glTF. Each mesh carries the ids
+## of its surfaces' materials (meta "mats"); the real materials go on here.
 func _load(name: String) -> Node3D:
+	var root: Node3D = null
+	var baked := DIR + "baked/" + name + ".scn"
+	if FileAccess.file_exists(baked):
+		var ps := ResourceLoader.load(baked, "", ResourceLoader.CACHE_MODE_IGNORE) as PackedScene
+		if ps:
+			root = ps.instantiate() as Node3D
+	if root == null:
+		root = build(name)
+	if root == null:
+		return null
+	for mi in root.find_children("*", "MeshInstance3D", true, false):
+		var m := mi as MeshInstance3D
+		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var ids: Array = m.get_meta("mats", [])
+		for s in range(mini(ids.size(), m.mesh.get_surface_count())):
+			lock.lock()
+			var mat := material(str(ids[s][0]), bool(ids[s][1]))
+			lock.unlock()
+			m.set_surface_override_material(s, mat)
+	return root
+
+
+## One square's set from its glTF: the old City cut out, then every mesh with
+## the same material joined into one (a few dozen draw calls a square instead
+## of hundreds). Materials are left off: meta "mats" names them.
+func build(name: String) -> Node3D:
 	var path := DIR + name + ".gltf"
 	if not FileAccess.file_exists(path):
 		return null
@@ -135,28 +175,99 @@ func _load(name: String) -> Node3D:
 	var st := GLTFState.new()
 	if doc.append_from_file(ProjectSettings.globalize_path(path), st) != OK:
 		return null
-	var root := doc.generate_scene(st) as Node3D
-	for mi in root.find_children("*", "MeshInstance3D", true, false):
+	var src := doc.generate_scene(st) as Node3D
+	var groups := {}  # "id|c" -> {v, n, uv, c, t, i}
+	for mi in src.find_children("*", "MeshInstance3D", true, false):
 		var m := mi as MeshInstance3D
-		var box := m.global_transform * m.get_aabb() if m.is_inside_tree() else _xf(m) * m.get_aabb()
+		var xf := _xf(m)
+		var box := xf * m.get_aabb()
 		if _inside(box):
-			m.free()
 			continue
 		if _overlaps(box):
 			_clip(m)
-		if m.mesh.get_surface_count() == 0:
-			m.free()
-			continue
-		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var nx := Transform3D(xf.basis.inverse().transposed(), Vector3.ZERO)
 		for s in range(m.mesh.get_surface_count()):
 			var stub := m.mesh.surface_get_material(s)
-			var id := stub.resource_name if stub else ""
 			var arr := m.mesh.surface_get_arrays(s)
-			var has_c: bool = arr[Mesh.ARRAY_COLOR] != null and (arr[Mesh.ARRAY_COLOR] as PackedColorArray).size() > 0
-			lock.lock()
-			var mat := material(id, has_c)
-			lock.unlock()
-			m.set_surface_override_material(s, mat)
+			var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+			if v.is_empty():
+				continue
+			var cols = arr[Mesh.ARRAY_COLOR]
+			var has_c: bool = cols != null and (cols as PackedColorArray).size() == v.size()
+			var key := (stub.resource_name if stub else "") + "|" + ("1" if has_c else "0")
+			if not groups.has(key):
+				groups[key] = {"v": PackedVector3Array(), "n": PackedVector3Array(), "uv": PackedVector2Array(), "c": PackedColorArray(), "t": PackedFloat32Array(), "i": PackedInt32Array()}
+			var g: Dictionary = groups[key]
+			var base: int = (g.v as PackedVector3Array).size()
+			g.v.append_array(xf * v)
+			var n = arr[Mesh.ARRAY_NORMAL]
+			if n != null and (n as PackedVector3Array).size() == v.size():
+				g.n.append_array(nx * (n as PackedVector3Array))
+			else:
+				var up := PackedVector3Array()
+				up.resize(v.size())
+				up.fill(Vector3.UP)
+				g.n.append_array(up)
+			var uv = arr[Mesh.ARRAY_TEX_UV]
+			if uv != null and (uv as PackedVector2Array).size() == v.size():
+				g.uv.append_array(uv)
+			else:
+				var z2 := PackedVector2Array()
+				z2.resize(v.size())
+				g.uv.append_array(z2)
+			if has_c:
+				g.c.append_array(cols)
+			var t = arr[Mesh.ARRAY_TANGENT]
+			if t != null and (t as PackedFloat32Array).size() == v.size() * 4:
+				var tt := t as PackedFloat32Array
+				for k in range(v.size()):  # tangents turn with the mesh
+					var tv := xf.basis * Vector3(tt[k * 4], tt[k * 4 + 1], tt[k * 4 + 2])
+					g.t.append_array([tv.x, tv.y, tv.z, tt[k * 4 + 3]])
+			else:
+				var tf := PackedFloat32Array()
+				tf.resize(v.size() * 4)
+				for k in range(v.size()):
+					tf[k * 4] = 1.0
+					tf[k * 4 + 3] = 1.0
+				g.t.append_array(tf)
+			var idx = arr[Mesh.ARRAY_INDEX]
+			if idx == null or (idx as PackedInt32Array).is_empty():
+				for k in range(v.size()):
+					g.i.append(base + k)
+			else:
+				var ii := idx as PackedInt32Array
+				var off := ii.size()
+				var at: int = (g.i as PackedInt32Array).size()
+				g.i.resize(at + off)
+				for k in range(off):
+					g.i[at + k] = ii[k] + base
+	src.free()
+	if groups.is_empty():
+		return null
+	var root := Node3D.new()
+	root.name = name
+	for key in groups:
+		var g: Dictionary = groups[key]
+		if (g.i as PackedInt32Array).is_empty():
+			continue
+		var arr := []
+		arr.resize(Mesh.ARRAY_MAX)
+		arr[Mesh.ARRAY_VERTEX] = g.v
+		arr[Mesh.ARRAY_NORMAL] = g.n
+		arr[Mesh.ARRAY_TANGENT] = g.t
+		arr[Mesh.ARRAY_TEX_UV] = g.uv
+		if (g.c as PackedColorArray).size() == (g.v as PackedVector3Array).size():
+			arr[Mesh.ARRAY_COLOR] = g.c
+		arr[Mesh.ARRAY_INDEX] = g.i
+		var am := ArrayMesh.new()
+		am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+		var mi := MeshInstance3D.new()
+		mi.name = "m_" + str(key).replace("|", "_")
+		mi.mesh = am
+		var parts := str(key).split("|")
+		mi.set_meta("mats", [[parts[0], parts[1] == "1"]])
+		root.add_child(mi)
+		mi.owner = root
 	return root
 
 
@@ -241,7 +352,7 @@ func _boxes(name: String) -> StaticBody3D:
 func _work(key: String) -> void:
 	var holder := Node3D.new()
 	holder.name = "T" + key
-	for s in sets:
+	for s in sets.get(key, []):
 		var n := _load("%s_%s" % [s, key])
 		if n:
 			holder.add_child(n)
@@ -263,12 +374,16 @@ func _exit_tree() -> void:
 func want(at: Vector3) -> void:
 	var c := tile_of(at.x + CITY_AT.x, at.z + CITY_AT.y)
 	var keep := {}
+	var need: Array = []
 	for i in range(c.x - RANGE, c.x + RANGE + 1):
 		for j in range(c.y - RANGE, c.y + RANGE + 1):
 			var key := "%d_%d" % [i, j]
 			keep[key] = true
 			if not loaded.has(key) and not pending.has(key):
-				pending[key] = WorkerThreadPool.add_task(_work.bind(key))
+				need.append([absi(i - c.x) + absi(j - c.y), key])
+	need.sort()  # the square you are in first, then the ones round it
+	for n in need:
+		pending[n[1]] = WorkerThreadPool.add_task(_work.bind(n[1]))
 	for key in loaded.keys():
 		if not keep.has(key):
 			loaded[key].queue_free()

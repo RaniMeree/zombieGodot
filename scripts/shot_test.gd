@@ -9,7 +9,7 @@ func _ready() -> void:
 			name = a.substr(8)
 	if "--noocc" in OS.get_cmdline_user_args():
 		get_viewport().use_occlusion_culling = false
-	await get_tree().create_timer(14.0).timeout
+	await get_tree().create_timer(24.0 if "--long" in OS.get_cmdline_user_args() else 14.0).timeout
 	var w = get_parent().get_node_or_null("World")
 	if w:
 		print("SHOT tiles loaded ", w.loaded.size(), " pending ", w.pending.size(), " world at ", w.global_position)
@@ -26,6 +26,13 @@ func _ready() -> void:
 			q.exclude = [w.player.get_rid()]
 			var hit := space.intersect_ray(q)
 			print("SHOT ray ", d, " -> ", (str(snappedf(p.distance_to(hit.position), 0.1)) + " m") if hit else "nothing")
+	var zm = get_tree().get_first_node_in_group("zombies")
+	if zm:
+		var near := 0
+		for z in zm.list:
+			if z.position.distance_to(zm.player.global_position) < 100.0:
+				near += 1
+		print("SHOT zombies ", zm.list.size(), " within 100 m ", near, " grid ", zm.nav.nx, "x", zm.nav.nz)
 	var cam := get_viewport().get_camera_3d()
 	print("SHOT cam ", cam.global_position, " far ", cam.far)
 	get_viewport().get_texture().get_image().save_png(ProjectSettings.globalize_path("res://shots/%s.png" % name))

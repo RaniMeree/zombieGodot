@@ -20,11 +20,37 @@ var dist := PackedInt32Array()
 var queue := PackedInt32Array()
 
 
+## The grid over a square of the world round (cx, cz), half-size `half`,
+## from the solid things under `roots` (the City and the old world's squares).
+## Rebuilt as you go (zombies.gd); outside it the dead stand still.
+var win := Rect2()
+
+
+func build_window(roots: Array, c: Vector2, half: float) -> void:
+	win = Rect2(c.x - half, c.y - half, half * 2.0, half * 2.0)
+	var lst: Array = []
+	for r in roots:
+		if is_instance_valid(r):
+			lst.append_array((r as Node).find_children("*", "CollisionShape3D", true, false))
+	_fill(lst, win)
+
+
+func inside(x: float, z: float) -> bool:
+	return x > x0 + 1.0 and z > z0 + 1.0 and x < x0 + nx * CELL - 1.0 and z < z0 + nz * CELL - 1.0
+
+
 func build(city: Node) -> void:
+	_fill(city.find_children("*", "CollisionShape3D", true, false), Rect2())
+
+
+func _fill(shapes: Array, area: Rect2) -> void:
 	var boxes: Array[AABB] = []
 	var lo := Vector2(INF, INF)
 	var hi := Vector2(-INF, -INF)
-	for n in city.find_children("*", "CollisionShape3D", true, false):
+	if area.size != Vector2.ZERO:
+		lo = area.position
+		hi = area.end
+	for n in shapes:
 		var cs := n as CollisionShape3D
 		if cs.disabled or cs.shape == null:
 			continue
@@ -38,8 +64,14 @@ func build(city: Node) -> void:
 		else:
 			continue
 		var g: AABB = cs.global_transform * local
-		lo = Vector2(minf(lo.x, g.position.x), minf(lo.y, g.position.z))
-		hi = Vector2(maxf(hi.x, g.end.x), maxf(hi.y, g.end.z))
+		if area.size != Vector2.ZERO:
+			if g.end.x < area.position.x or g.position.x > area.end.x or g.end.z < area.position.y or g.position.z > area.end.y:
+				continue
+			if g.size.x > area.size.x and g.size.z > area.size.y:
+				continue  # the endless ground
+		else:
+			lo = Vector2(minf(lo.x, g.position.x), minf(lo.y, g.position.z))
+			hi = Vector2(maxf(hi.x, g.end.x), maxf(hi.y, g.end.z))
 		if g.end.y < 0.3 or g.position.y > 1.6:
 			continue  # the ground, kerbs, awnings and signs overhead
 		boxes.append(g)

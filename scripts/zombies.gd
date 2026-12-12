@@ -52,18 +52,31 @@ var next_id := 1
 var held = null  # the grab: {"z", "got", "need", "bite_t", "fresh", "bites", "down", "hit"}
 var made_this_frame := 0
 var cold_mul := 1.0
+var city_node: Node
+var world_node: Node   # world_tiles.gd (the browser game's world round the City), or null
+var win_c := Vector2.INF
+var win_t := 0.0
+var win_tiles := -1
+var spots: Array = []  # [Rect2 (Godot x, z), how many to keep, style or null]
+var spot_t := 3.0
+const WIN_HALF := 200.0  # the walk grid covers 400 x 400 m round you
+const SPOT_NEAR := 600.0
+const GONE := 450.0      # walkers further than this are let go (the spots fill up again)
+const MAX := 700
+const CITY_RECT := Rect2(-146.0, -116.0, 292.0, 232.0)
 
 
 func setup(city: Node, p) -> void:
 	player = p
+	city_node = city
+	world_node = get_parent().get_node_or_null("World")
 	nav = preload("res://scripts/nav.gd").new()
-	var t0 := Time.get_ticks_msec()
-	nav.build(city)
-	print("Walk grid %dx%d in %d ms" % [nav.nx, nav.nz, Time.get_ticks_msec() - t0])
 	var px: float = player.global_position.x
 	var pz: float = player.global_position.z
+	_window(px, pz)
+	_load_spots()
 	_bodies(px, pz)
-	spawn(COUNT, px, pz, 12.0)
+	spawn(COUNT, px, pz, 12.0, CITY_RECT)
 	if night:
 		for i in range(FRESH_OUT):
 			var s := _free_spot(px, pz, 22.0, 52.0)
@@ -86,6 +99,69 @@ func setup(city: Node, p) -> void:
 				z.home = r
 				z.sleep = true
 	print("Zombies: %d" % list.size())
+
+
+## Free to stand on: open in the walk grid, or out past it (it is checked
+## when the grid comes round).
+func _open(x: float, z: float) -> bool:
+	return not nav.blocked(x, z) if nav.inside(x, z) else true
+
+
+## The walk grid round (px, pz), from the City and the old world's squares.
+func _window(px: float, pz: float) -> void:
+	var t0 := Time.get_ticks_msec()
+	win_c = Vector2(px, pz)
+	var roots: Array = [city_node]
+	if world_node:
+		roots.append(world_node)
+		win_tiles = world_node.loaded.size()
+	nav.build_window(roots, win_c, WIN_HALF)
+	nav_t = 0.0
+	print("Walk grid %dx%d round (%d, %d) in %d ms" % [nav.nx, nav.nz, px, pz, Time.get_ticks_msec() - t0])
+
+
+## The browser game's spots where the dead wander (stream.js OUT_SPOTS: towns,
+## country roads, farmsteads, places; Hometown and its crowds), each kept topped
+## up to its own number while you are within 600 m of it. The City keeps 300.
+func _load_spots() -> void:
+	spots = [[CITY_RECT, COUNT, null]]
+	if world_node == null or not FileAccess.file_exists("res://export_out/zspots.json"):
+		return
+	var d = JSON.parse_string(FileAccess.get_file_as_string("res://export_out/zspots.json"))
+	if not d is Dictionary:
+		return
+	var WT = world_node.get_script()
+	for sp in d.spots:
+		var a: Vector3 = WT.to_godot(float(sp[0]), float(sp[1]))
+		var b: Vector3 = WT.to_godot(float(sp[2]), float(sp[3]))
+		var r := Rect2(a.x, a.z, b.x - a.x, b.z - a.z)
+		if r.intersects(CITY_RECT.grow(40.0)):
+			continue  # the old City: the Godot City has its own
+		spots.append([r, int(sp[4]), sp[5]])
+
+
+func _fill_spots(px: float, pz: float) -> void:
+	var cap := mini(MAX, list.size() + 200)
+	var me := Vector2(px, pz)
+	for sp in spots:
+		var r: Rect2 = sp[0]
+		var c := r.get_center()
+		if absf(c.x - px) > SPOT_NEAR or absf(c.y - pz) > SPOT_NEAR:
+			continue
+		var have := 0
+		for z in list:
+			if z.alive and r.has_point(Vector2(z.position.x, z.position.z)):
+				have += 1
+		var n: int = sp[1]
+		if have < n and list.size() < cap:
+			spawn(mini(mini(n - have, 150), cap - list.size()), px, pz, 30.0, r, sp[2])
+	# Walkers far behind you are let go.
+	for i in range(list.size() - 1, -1, -1):
+		var z = list[i]
+		if z.alive and not z.chasing and (held == null or held.z != z) and me.distance_to(Vector2(z.position.x, z.position.z)) > GONE:
+			z.drop_body()
+			list.remove_at(i)
+			z.queue_free()
 
 
 ## You got up again where you fell: the dead right there are gone.
@@ -165,7 +241,7 @@ func _add(z) -> void:
 
 
 ## Walkers anywhere in the City, not within `min_dist` of (px, pz).
-func spawn(n: int, px: float, pz: float, min_dist: float, area := Rect2()) -> Array:
+func spawn(n: int, px: float, pz: float, min_dist: float, area := Rect2(), style = null) -> Array:
 	var made: Array = []
 	if area.size == Vector2.ZERO:
 		area = Rect2(nav.x0, nav.z0, nav.nx * nav.CELL, nav.nz * nav.CELL)
@@ -176,13 +252,15 @@ func spawn(n: int, px: float, pz: float, min_dist: float, area := Rect2()) -> Ar
 		for t in range(60):
 			x = randf_range(area.position.x, area.end.x)
 			zz = randf_range(area.position.y, area.end.y)
-			if not nav.blocked(x, zz) and Vector2(x - px, zz - pz).length() >= min_dist:
+			if _open(x, zz) and Vector2(x - px, zz - pz).length() >= min_dist:
 				ok = true
 				break
 		if not ok:
 			continue
 		var z = Z.new()
 		z.model = KINDS[randi() % KINDS.size()]
+		if style is Dictionary and str(style.get("type", "")) == "soldier" and randf() < float(style.get("share", 1.0)):
+			z.model = "warzombie"
 		z.type = WALKER_TYPE[z.model]
 		z.h = _height(z.model)
 		z.hp = 3.0 if randf() < 0.3 else 2.0
@@ -556,6 +634,16 @@ func _process(dt: float) -> void:
 	var pp: Vector3 = player.global_position
 	var px := pp.x
 	var pz := pp.z
+	win_t -= dt
+	if win_t <= 0.0:
+		win_t = 3.0
+		var moved := Vector2(px, pz).distance_to(win_c) > 60.0
+		if moved or (world_node and world_node.loaded.size() != win_tiles):
+			_window(px, pz)
+	spot_t -= dt
+	if spot_t <= 0.0:
+		spot_t = randf_range(12.0, 24.0)
+		_fill_spots(px, pz)
 	nav_t -= dt
 	if nav_t <= 0.0:
 		nav.update(px, pz)
