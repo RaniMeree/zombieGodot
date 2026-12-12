@@ -37,6 +37,7 @@ var body: Node3D
 var skel: Skeleton3D
 var anim: AnimationPlayer
 var hand: BoneAttachment3D
+var feet  # stairfeet.gd: feet onto the steps on the stairs
 var grip  # grip.gd: the right hand closed round what it holds
 var current := ""
 var once := ""  # a one-shot clip that is playing (Swing, Reload, Jump, Death)
@@ -105,6 +106,9 @@ func _ready() -> void:
 		grip = preload("res://scripts/grip.gd").new()
 		skel.add_child(grip)
 		grip.setup(skel, bone_for)
+		feet = preload("res://scripts/stairfeet.gd").new()
+		skel.add_child(feet)
+		feet.setup(skel, bone_for)
 	anim.animation_finished.connect(func(_n): once = "")
 	play("Idle")
 

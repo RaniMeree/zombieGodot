@@ -59,6 +59,7 @@ var climb_path := PackedVector3Array()  # taking the stairs (floors.gd): walked 
 var climb_t := 0.0
 var climb_dur := 2.6
 var climb_done := Callable()
+var flights: Array = []  # the sloped runs of the stairs being climbed: [low, dir, len, n, rise]
 
 
 func _ready() -> void:
@@ -296,6 +297,55 @@ func climb(path: PackedVector3Array, dur: float, done: Callable) -> void:
 	climb_done = done
 	hvel = Vector3.ZERO
 	velocity = Vector3.ZERO
+	flights = _flights(path)
+	if body and body.feet:
+		body.feet.tread = _tread
+
+
+## The path's flights: runs of segments that climb (or drop) in one direction.
+## Each step is about 18 cm high and the treads share the flight's length.
+func _flights(path: PackedVector3Array) -> Array:
+	var out: Array = []
+	var i := 0
+	while i < path.size() - 1:
+		var d := path[i + 1] - path[i]
+		if absf(d.y) < 0.05 or Vector2(d.x, d.z).length() < 0.05:
+			i += 1
+			continue
+		var j := i + 1
+		var h0 := Vector2(d.x, d.z).normalized()
+		while j < path.size() - 1:
+			var e := path[j + 1] - path[j]
+			if absf(e.y) < 0.05 or signf(e.y) != signf(d.y) or Vector2(e.x, e.z).normalized().dot(h0) < 0.95:
+				break
+			j += 1
+		var lo := path[i] if path[i].y < path[j].y else path[j]
+		var hi := path[j] if path[i].y < path[j].y else path[i]
+		var flat := Vector3(hi.x - lo.x, 0, hi.z - lo.z)
+		var h := hi.y - lo.y
+		var n := maxi(1, roundi(h / 0.18))
+		out.append([lo, flat.normalized(), flat.length(), n, h / n])
+		i = j
+	return out
+
+
+## The top of the step under a point on the stairs (NAN: not over a flight).
+func _tread(p: Vector3) -> float:
+	for f in flights:
+		var lo: Vector3 = f[0]
+		var dir: Vector3 = f[1]
+		var len: float = f[2]
+		var n: int = f[3]
+		var rise: float = f[4]
+		var q := Vector3(p.x - lo.x, 0, p.z - lo.z)
+		var s := q.dot(dir)
+		if s < -0.1 or s > len + 0.1 or (q - dir * s).length() > 0.9:
+			continue
+		if p.y < lo.y - 0.5 or p.y > lo.y + n * rise + 0.6:
+			continue
+		var k := clampi(floori(s / (len / n)) + 1, 0, n)
+		return lo.y + k * rise
+	return NAN
 
 
 func _climb_step(dt: float) -> void:
@@ -317,6 +367,9 @@ func _climb_step(dt: float) -> void:
 	body.play("Walk", 1.0)
 	if climb_t >= climb_dur:
 		climb_path = PackedVector3Array()
+		flights = []
+		if body and body.feet:
+			body.feet.tread = Callable()
 		var cb := climb_done
 		climb_done = Callable()
 		if cb.is_valid():
