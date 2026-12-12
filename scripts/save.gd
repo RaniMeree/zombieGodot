@@ -24,12 +24,16 @@ func exists() -> bool:
 	return FileAccess.file_exists(file)
 
 
+var loaded_data := {}  # what was read (the farm takes its plots from it)
+
+
 func load_into() -> bool:
 	if not exists():
 		return false
 	var d = JSON.parse_string(FileAccess.get_file_as_string(file))
 	if not d is Dictionary:
 		return false
+	loaded_data = d
 	var inv = player.inv
 	inv.items.clear()
 	for id in d.get("items", {}):
@@ -75,6 +79,9 @@ func write() -> void:
 		"clock": clock.t, "pos": [p.x, p.y, p.z], "yaw": player.yaw,
 		"infection": {} if s.infection.is_empty() else {"ago": clock.t - float(s.infection.at), "extra": s.infection.extra},
 	}
+	var fm := get_tree().get_first_node_in_group("farm")
+	if fm:
+		d["plots"] = fm.save_state()
 	var f := FileAccess.open(file + ".tmp", FileAccess.WRITE)
 	if f == null:
 		return

@@ -320,6 +320,15 @@ func _use(id: String) -> void:
 	if id == "antibiotics":
 		player.surv.take_antibiotics()
 		return
+	var fm := get_tree().get_first_node_in_group("farm")
+	if fm and id == "shovel":
+		close()
+		fm.dig()
+		return
+	if fm and id == "soil":
+		close()
+		fm.place_soil()
+		return
 	if id == "serum":
 		player.surv.inject_serum()
 		return

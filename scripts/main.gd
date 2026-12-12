@@ -111,6 +111,12 @@ func _ready() -> void:
 			clock.daybreak.connect(zm.on_daybreak)
 			if "--ztest" in args:
 				add_child(preload("res://scripts/zombie_test.gd").new())
+		var fm := preload("res://scripts/farm.gd").new()
+		fm.add_to_group("farm")
+		add_child(fm)
+		fm.setup(player)
+		if sv.loaded_data.has("plots"):
+			fm.load_state(sv.loaded_data.plots)
 		var hud := preload("res://scripts/hud.gd").new()
 		hud.player = player
 		if "--pose" in args:
