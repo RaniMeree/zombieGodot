@@ -145,6 +145,8 @@ func _ready() -> void:
 			qu.load_state(sv.loaded_data.quest)
 		else:
 			qu.attach()
+		if bool(profile.get("story", false)) or "--newstory" in args:
+			qu.start_chapter(1)
 		var pk := preload("res://scripts/picks.gd").new()
 		pk.add_to_group("picks")
 		add_child(pk)

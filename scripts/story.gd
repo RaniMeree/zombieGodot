@@ -354,6 +354,8 @@ func _process(dt: float) -> void:
 		_defend(dt)
 	if not flight.is_empty():
 		_fly(dt)
+	if intro_t >= 0.0:
+		_intro_tick(dt)
 
 
 func _defend(dt: float) -> void:
@@ -483,6 +485,39 @@ func cockpit(p: Dictionary, done: Callable, note: String) -> void:
 					take_off()))])
 	buttons.append(["Esc  Climb out", func(): _close()])
 	_card(title, t, buttons, true)
+
+
+## The opening of chapter 1 (intro.js, its words without the recordings): black, the
+## lines one after another, then your hotel room. Esc, Space or Enter skips.
+const INTRO := ["Thirty-one days since it started.", "I've been hiding in this hotel. Surviving.", "By day they wander the streets.", "At night, a new kind comes. Faster. Hungrier.", "Every night there are more of them.", "The radio still plays the same message.", "...krrsh... This is an emergency broadcast...", "Evacuation helicopters are waiting at the City helipad.", "All survivors, make your way there.", "It's been repeating for a month.", "Nobody has come.", "The food is gone.", "I have to get out."]
+var intro_t := -1.0
+
+
+func intro() -> void:
+	intro_t = 0.0
+	black.visible = true
+	black.color = Color(0, 0, 0, 1)
+	line.visible = true
+	line.text = ""
+	player.set_physics_process(false)
+
+
+func _intro_tick(dt: float) -> void:
+	intro_t += dt
+	var k := int(intro_t / 3.2)
+	if k < INTRO.size():
+		line.text = INTRO[k]
+		black.color.a = 1.0 if k < 5 else clampf(1.0 - (intro_t - 16.0) / 2.0, 0.55, 1.0)
+	else:
+		_intro_end()
+
+
+func _intro_end() -> void:
+	intro_t = -1.0
+	black.visible = false
+	line.visible = false
+	player.set_physics_process(true)
+	_say("Chapter 1: The Broadcast. The radio on the table: E. J opens your journal")
 
 
 ## The flight out and the crash: black bars and words, then you come to in Hometown.
@@ -672,6 +707,10 @@ func _close() -> void:
 
 
 func _input(e: InputEvent) -> void:
+	if intro_t >= 0.0 and e is InputEventKey and e.pressed and (e as InputEventKey).keycode in [KEY_ESCAPE, KEY_SPACE, KEY_ENTER]:
+		_intro_end()
+		get_viewport().set_input_as_handled()
+		return
 	if panel.visible and e is InputEventKey and e.pressed and not e.echo:
 		var k := (e as InputEventKey).keycode
 		if card_keys.has(k):

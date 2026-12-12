@@ -34,6 +34,9 @@ var persona_tip: Label
 var rows := {}
 
 
+var story := false  # "Chapter 1": start the story in the Premier Hotel
+
+
 func _ready() -> void:
 	layer = 20
 	root = Control.new()
@@ -239,6 +242,7 @@ func _ready_screen(from_account: bool) -> void:
 	_label(v, "Welcome back, %s" % look.name, 26)
 	_label(v, ("Signed in as %s. Your name and look come from your account." % email) if from_account else "Playing offline: your survivor is kept on this computer.", 14)
 	_button(v, "Play", _go)
+	_button(v, "Chapter 1: The Broadcast (starts the story anew)", _go_story)
 	_button(v, "Change my look", _creator)
 	if user_id != "":
 		_button(v, "Sign out", func(): _forget(); user_id = ""; token = ""; _login_screen())
@@ -318,6 +322,11 @@ func _save_and_go() -> void:
 	_go()
 
 
+func _go_story() -> void:
+	story = true
+	_go()
+
+
 func _go() -> void:
 	if preview:
 		preview.queue_free()
@@ -325,6 +334,7 @@ func _go() -> void:
 	var prof := look.duplicate()
 	prof["account"] = user_id
 	prof["email"] = email
+	prof["story"] = story
 	done.emit(prof)
 	queue_free()
 

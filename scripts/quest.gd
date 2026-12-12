@@ -560,6 +560,31 @@ func _input(e: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 
 
+## A new run of a chapter (quest.js questReset + main.js storyNew): forget what you
+## found and opened in it, wake in your hotel room with no map (you find a torn one),
+## the opening words.
+func start_chapter(c: int) -> void:
+	for r in locks + picks:
+		if int(r.get("ch", 0)) == c:
+			open.erase(r.id)
+			have.erase(r.id)
+			for g in r.get("gives", []):
+				have.erase(str(g))
+			if r.has("inner"):
+				have.erase(str(r.inner))
+	for k in ["battery", "inst_battery", "c1_battery_dead"]:
+		have.erase(k)
+	unlocked.clear()
+	ch = c
+	attach()
+	if c == 1 and city_story.has("hotelBed"):
+		player.global_position = city_story.hotelBed
+		player.inv.remove("map", 99)
+		player.inv.remove("helibat", 99)
+		if story:
+			story.intro()
+
+
 func save_state() -> Dictionary:
 	return {"have": have.keys(), "open": open.keys(), "ch": ch}
 
