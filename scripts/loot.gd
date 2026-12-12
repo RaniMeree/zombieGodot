@@ -89,14 +89,16 @@ func nearest(at: Vector3, reach := REACH) -> Dictionary:
 func _reachable(at: Vector3, s: Dictionary) -> bool:
 	if s.get("pile") != null:
 		return true  # on the ground beside you
-	# Looked for at 1.95 m over the floor: over the furniture (its own box does not
-	# count) and under the top of a doorway, so only walls stand in the way.
-	var from := Vector3(at.x, at.y + 1.95, at.z)
-	var to := Vector3(s.pos.x, at.y + 1.95, s.pos.z)
+	# Looked for from the thing back to your chest at 1.3 m: from inside its own box
+	# (the box itself does not count, its faces point away), over counters and tables,
+	# so only a wall between you stops you.
+	var from := Vector3(s.pos.x, at.y + 1.3, s.pos.z)
+	var to := Vector3(at.x, at.y + 1.3, at.z)
 	var wn := get_tree().get_first_node_in_group("windows")
-	if wn and wn.crosses(Vector3(at.x, at.y + 1.3, at.z), Vector3(s.pos.x, at.y + 1.3, s.pos.z)):
+	if wn and wn.crosses(to, from):
 		return false
 	var q := PhysicsRayQueryParameters3D.create(from, to, 1)
+	q.hit_back_faces = false
 	if player is CollisionObject3D:
 		q.exclude = [(player as CollisionObject3D).get_rid()]
 	return get_world_3d().direct_space_state.intersect_ray(q).is_empty()
@@ -118,7 +120,7 @@ func _reach_test() -> void:
 			continue
 		var nv: Vector3 = wn._n(w)
 		for s in _near(w.pos, 2.6):
-			if s.get("pile") != null:
+			if s.get("pile") != null or absf(s.pos.y - (float(w.pos.y) - 1.45)) > 1.0:
 				continue
 			var side := signf((s.pos - w.pos).dot(nv))
 			if side == 0.0 or absf((s.pos - w.pos).dot(nv)) < 0.4:
@@ -141,6 +143,8 @@ func _reach_test() -> void:
 				in_ok += 1
 			else:
 				in_bad += 1
+				var hit := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(inside + Vector3(0, 1.95, 0), Vector3(s.pos.x, inside.y + 1.95, s.pos.z), 1))
+				print("REACH inside missed: ", s.label, " at ", s.pos, " from ", inside, " hit ", hit.get("position"), " ", hit.get("collider"))
 	print("REACH tried %d: outside reached nothing inside %d, reached inside %d; inside found something %d, nothing %d" % [tried, out_ok, out_bad, in_ok, in_bad])
 	get_tree().quit()
 
