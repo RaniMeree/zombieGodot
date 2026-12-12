@@ -34,6 +34,8 @@ func setup(p) -> void:
 	world = get_tree().get_first_node_in_group("world")
 	if world == null:
 		world = get_parent().get_node_or_null("World")
+	if "--picks" in OS.get_cmdline_user_args():
+		get_tree().create_timer(8.0).timeout.connect(_test)
 
 
 func _clock():
@@ -199,3 +201,23 @@ func save_state() -> Dictionary:
 
 func load_state(s: Dictionary) -> void:
 	picked = s.duplicate()
+
+
+func _test() -> void:
+	var all: Array = []
+	for key in shown:
+		for pk in tiles.get(key, []):
+			if pk.node != null:
+				all.append(pk)
+	print("PICKS shown round you: ", all.size())
+	if all.is_empty():
+		return
+	var pk: Dictionary = all[0]
+	player.global_position = Vector3(pk.pos.x + 0.8, pk.pos.y + 0.5, pk.pos.z)
+	await get_tree().physics_frame
+	print("PICKS hint: ", hint())
+	var n0: int = player.inv.items.size()
+	pick(nearest())
+	act.t = 0.01
+	await get_tree().create_timer(0.3).timeout
+	print("PICKS picked: ", picked.size(), "  gone: ", pk.node == null, "  bag kinds ", n0, " -> ", player.inv.items.size())

@@ -39,6 +39,18 @@ func setup(p) -> void:
 				var o := WT.to_godot(float(b[0]), float(b[1]))
 				boxes.append(Rect2(o.x, o.z, float(b[2]) - float(b[0]), float(b[3]) - float(b[1])))
 			island = d.get("island", {})
+	# You can't walk on the water (in the browser game it's a wall you fish from the edge of).
+	var body := StaticBody3D.new()
+	body.collision_layer = 8  # only you bump into it: shots and the camera go over
+	body.collision_mask = 0
+	add_child(body)
+	for r: Rect2 in boxes:
+		var cs := CollisionShape3D.new()
+		var bs := BoxShape3D.new()
+		bs.size = Vector3(r.size.x, 4.0, r.size.y)
+		cs.shape = bs
+		cs.position = Vector3(r.get_center().x, 1.5, r.get_center().y)
+		body.add_child(cs)
 	print("Water: ", boxes.size(), " boxes")
 	if "--water" in OS.get_cmdline_user_args():
 		get_tree().create_timer(6.0).timeout.connect(_test)
@@ -469,4 +481,4 @@ func _test() -> void:
 	var fish0: int = player.inv.count("rawfish")
 	empty_trap(t)
 	print("WATER emptied: +", player.inv.count("rawfish") - fish0)
-	print("WATER near water here: ", near_water(player.global_position, EDGE), "  boxes ", boxes.size())
+	print("WATER near water here: ", near_water(player.global_position, EDGE), "  boxes ", boxes.size(), "  at old ", player.global_position - WT.to_godot(0, 0))

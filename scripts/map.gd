@@ -54,6 +54,10 @@ func setup(p) -> void:
 	_paint_city(img)
 	tex = ImageTexture.create_from_image(img)
 	print("Map: ", img.get_width(), "x", img.get_height())
+	if "--mapopen" in OS.get_cmdline_user_args():  # a test: the full map open for the screenshot
+		get_tree().create_timer(9.0).timeout.connect(func():
+			zoom = 0.35
+			toggle())
 
 
 # ---------- painting the picture ----------

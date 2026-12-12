@@ -60,7 +60,7 @@ func _ready() -> void:
 	inv.skills = skills
 	skills.say = _skill_say
 	collision_layer = 2
-	collision_mask = 1
+	collision_mask = 1 | 8  # 8: the lakes and rivers (water.gd)
 	floor_snap_length = 0.3
 	var cs := CollisionShape3D.new()
 	var cap := CapsuleShape3D.new()
