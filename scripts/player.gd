@@ -1,4 +1,4 @@
-extends CharacterBody3D
+﻿extends CharacterBody3D
 ## The survivor, over-the-shoulder (Resident Evil style), with the browser
 ## game's body, clips and movement numbers (player.js): walk 4.5 m/s, sprint 7
 ## while you have breath (winded under 3 until back over 25), sneak 1.7 (hold
@@ -125,7 +125,7 @@ func _ready() -> void:
 	if "--testkit" in OS.get_cmdline_user_args():
 		# The browser game's TEST ARMS, for trying things out: every weapon and some rounds.
 		inv.bag = "armybag"
-		for w in ["knife", "crowbar", "axe", "pistol", "shotgun", "rifle"]:
+		for w in ["knife", "crowbar", "axe", "pistol", "shotgun", "rifle", "sniper50"]:
 			weapons.give(w, true)
 		inv.give("ammo9", 45)
 		inv.give("shells", 18)

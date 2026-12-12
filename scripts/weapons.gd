@@ -24,7 +24,9 @@ const BOOM := preload("res://scripts/boom.gd")
 const AMMO_NAMES := {"ammo9": "9mm", "shells": "shells", "ammo556": "5.56", "rocket": "rockets", "ammo50": ".50"}
 # How a weapon sits in the right hand (hand bone space; found by looking at it).
 # Hand bone axes: y from the wrist to the knuckles, x across the palm.
-const MELEE_GRIP := Basis(Vector3(0, 0, 1), Vector3(1, 0, 0), Vector3(0, 1, 0))
+# (the club leans down and forward from the fist, not straight out like a spear)
+const MELEE_GRIP := Basis(Vector3(0, 0, 1), Vector3(0.75, 0.66, 0), Vector3(-0.66, 0.75, 0))
+const LONG_GUNS := ["shotgun", "rifle", "sniper50", "rpg", "devrpg"]
 const MELEE_AT := Vector3(0.0, 0.0, 0.08)
 const GUN_GRIP := Basis(Vector3(0, 1, 0), Vector3(1, 0, 0), Vector3(0, 0, -1))
 const GUN_AT := Vector3(0.0, -0.02, -0.06)
@@ -540,12 +542,21 @@ func _process(_dt: float) -> void:
 	if held == null or not WM.is_gun(current) or not is_instance_valid(player):
 		return
 	var b := Basis(Vector3.UP, player.model.rotation.y)
+	var long: bool = current in LONG_GUNS
+	if player.body.grip:
+		player.body.grip.on = player.aiming or not long
+	if not player.aiming and long and reload_t <= 0.0:
+		# not aiming: a long gun hangs on its sling across the back, muzzle up over the left shoulder
+		var sb := b * Basis(Vector3.FORWARD, -0.85) * Basis(Vector3.RIGHT, PI / 2.0)
+		var back: Vector3 = player.model.global_position + b * Vector3(0.0, 1.05, 0.13)
+		held.global_transform = Transform3D(sb, back)
+		return
 	if player.aiming:
 		b = b * Basis(Vector3.RIGHT, player.pitch + 0.05)
 	else:
 		b = b * Basis(Vector3.RIGHT, -0.75)
 	var hand_pos: Vector3 = player.body.hand.global_position
-	held.global_transform = Transform3D(b, hand_pos + b * Vector3(0.0, 0.02, -0.04))
+	held.global_transform = Transform3D(b, hand_pos + b * Vector3(0.0, -0.06, -0.04))  # the grip in the fist, not above it
 
 
 func _hold_model() -> void:
