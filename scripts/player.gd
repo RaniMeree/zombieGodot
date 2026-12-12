@@ -59,7 +59,10 @@ var climb_path := PackedVector3Array()  # taking the stairs (floors.gd): walked 
 var climb_t := 0.0
 var climb_dur := 2.6
 var climb_done := Callable()
-var flights: Array = []  # the sloped runs of the stairs being climbed: [low, dir, len, n, rise]
+var flights: Array = []
+var safe_at := Vector3.INF  # the last spot you stood clear of every wall (unstick)
+var stuck_t := 0.0
+var safe_t := 0.0  # the sloped runs of the stairs being climbed: [low, dir, len, n, rise]
 
 
 func _ready() -> void:
@@ -456,6 +459,7 @@ func _physics_process(dt: float) -> void:
 	else:
 		velocity.y -= 9.8 * dt
 	move_and_slide()
+	_unstick(dt)
 
 	var want := model.rotation.y
 	if aiming:
@@ -537,3 +541,32 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
 		for a in InputMap.get_actions():
 			Input.action_release(a)
+
+
+## Never left inside a wall: falling or slipping into a solid block (a stand's
+## wall, a building's mass) puts you back where you last stood clear. Twice a
+## second, while standing on something with nothing overlapping, that spot is kept.
+func _unstick(dt: float) -> void:
+	safe_t -= dt
+	if safe_t > 0.0:
+		return
+	safe_t = 0.25
+	var q := PhysicsShapeQueryParameters3D.new()
+	var cap := CapsuleShape3D.new()
+	cap.radius = 0.2
+	cap.height = 1.3
+	q.shape = cap
+	q.transform = Transform3D(Basis(), global_position + Vector3(0, 0.95, 0))
+	q.collision_mask = 1
+	q.exclude = [get_rid()]
+	var inside := not get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty()
+	if not inside:
+		stuck_t = 0.0
+		if is_on_floor():
+			safe_at = global_position
+		return
+	stuck_t += 0.25
+	if stuck_t >= 0.5 and safe_at != Vector3.INF:
+		global_position = safe_at + Vector3(0, 0.05, 0)
+		velocity = Vector3.ZERO
+		stuck_t = 0.0
