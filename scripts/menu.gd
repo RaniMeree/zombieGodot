@@ -256,7 +256,7 @@ func _creator() -> void:
 	_label(v, "Your survivor", 26)
 	name_edit = LineEdit.new()
 	name_edit.placeholder_text = "Name (2 to 20 letters)"
-	name_edit.max_length = 20
+	name_edit.max_length = 16
 	name_edit.text = str(look.get("name", ""))
 	v.add_child(name_edit)
 	var pr := OptionButton.new()
@@ -313,8 +313,9 @@ func _random() -> void:
 
 func _save_and_go() -> void:
 	var nm := name_edit.text.strip_edges()
-	if nm.length() < 2:
-		_say("Give your survivor a name (2 to 20 letters)", true)
+	var rx := RegEx.create_from_string("^[\\p{L}\\p{N}_\\- ]{3,16}$")
+	if rx.search(nm) == null:
+		_say("The name needs 3 to 16 letters or numbers", true)
 		return
 	look.name = nm
 	var f := FileAccess.open(_profile_file(), FileAccess.WRITE)

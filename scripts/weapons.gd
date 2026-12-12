@@ -46,6 +46,8 @@ var msg_t := 0.0
 
 
 func _ready() -> void:
+	if "--holes" in OS.get_cmdline_user_args():
+		get_tree().create_timer(9.0).timeout.connect(_test_holes)
 	flash = OmniLight3D.new()
 	flash.light_color = Color(1.0, 0.75, 0.4)
 	flash.light_energy = 3.0
@@ -356,6 +358,8 @@ func _fire(g: Dictionary, aiming: bool) -> void:
 				tgt.shot_hit(g.dmg, r.position, dir)
 			else:
 				_impact(r.position, r.normal)
+				if c is StaticBody3D:  # not on cars: they drive away
+					_hole(r.position, r.normal)
 		_tracer(muzzle, hit_at)
 	flash.global_position = muzzle
 	flash.visible = true
@@ -440,6 +444,16 @@ func _tracer(a: Vector3, b: Vector3) -> void:
 
 
 ## A puff of dust and a mark where a bullet hits a wall or the ground.
+var marks: Node
+
+
+func _hole(at: Vector3, normal: Vector3) -> void:
+	if marks == null:
+		marks = preload("res://scripts/marks.gd").new()
+		get_tree().current_scene.add_child(marks)
+	marks.add(at, normal)
+
+
 func _impact(at: Vector3, normal: Vector3) -> void:
 	var p := CPUParticles3D.new()
 	p.one_shot = true
@@ -500,3 +514,18 @@ func _hold_model() -> void:
 	if WM.is_gun(current):
 		holder.top_level = true  # placed by _process from the hand position, not turned by the hand
 		w.position = Vector3.ZERO
+
+
+func _test_holes() -> void:
+	var cam: Camera3D = player.cam
+	var n := 0
+	for i in range(12):
+		var a := cam.global_position
+		var d := (-cam.global_basis.z + cam.global_basis.x * randf_range(-0.15, 0.15) + cam.global_basis.y * randf_range(-0.1, 0.1)).normalized()
+		var q := PhysicsRayQueryParameters3D.create(a, a + d * 60.0, 1)
+		q.exclude = [player.get_rid()]
+		var r := get_world_3d().direct_space_state.intersect_ray(q)
+		if not r.is_empty() and r.collider is StaticBody3D:
+			_hole(r.position, r.normal)
+			n += 1
+	print("HOLES made ", n)
