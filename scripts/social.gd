@@ -226,6 +226,8 @@ func _hurt(m: Dictionary) -> void:
 		player.lose(999.0)
 	else:
 		player.lose(float(m.dmg) * (1.0 - player.inv.armor()))
+		if part in ["torso", "arm", "leg"] and player.alive:
+			player.surv.wound(part)
 	net.hit_count += 1
 	player.hurt_t = 0.4
 	if not player.alive:

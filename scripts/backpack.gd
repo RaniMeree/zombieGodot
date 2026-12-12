@@ -338,7 +338,7 @@ func _use(id: String) -> void:
 		return
 	if it.has("use"):
 		player.inv.remove(id)
-		player.surv.eat(it.use)
+		player.surv.eat(it.use, id)
 		return
 	if id == "antibiotics":
 		player.surv.take_antibiotics()

@@ -71,6 +71,9 @@ func load_into() -> bool:
 	player.water = float(d.get("water", 100))
 	s.energy = float(d.get("energy", 100))
 	s.temp = float(d.get("temp", 37))
+	s.bleed = float(d.get("bleed", 0))
+	s.wounds = d.get("wounds", {}) if d.get("wounds", {}) is Dictionary else {}
+	s.limp_t = float(d.get("limp", 0))
 	s.wet = float(d.get("wet", 0))
 	if d.has("clock"):
 		clock.t = float(d.clock)
@@ -96,7 +99,7 @@ func write() -> void:
 		"at": Time.get_unix_time_from_system(),
 		"v": 1, "items": player.inv.items, "bag": player.inv.bag, "worn": player.inv.worn,
 		"hold": player.weapons.current, "wear": player.weapons.wear, "loaded": player.weapons.loaded,
-		"hp": player.hp, "food": player.food, "water": player.water, "energy": s.energy, "temp": s.temp, "wet": s.wet,
+		"hp": player.hp, "food": player.food, "water": player.water, "energy": s.energy, "temp": s.temp, "bleed": s.bleed, "wounds": s.wounds, "limp": s.limp_t, "wet": s.wet,
 		"clock": clock.t, "pos": [p.x, p.y, p.z], "yaw": player.yaw,
 		"infection": {} if s.infection.is_empty() else {"ago": clock.t - float(s.infection.at), "extra": s.infection.extra},
 	}

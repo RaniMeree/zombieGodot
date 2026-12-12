@@ -127,6 +127,8 @@ func _process(_dt: float) -> void:
 		var bad: Array = []
 		if not sv.infection.is_empty():
 			bad.append("INFECTED: turns in " + sv.turns_in() + ("  (the serum still works)" if sv.clock.t - sv.infection.at < sv.clock.CYCLE else ""))
+		if sv.injuries() != "":
+			bad.append(sv.injuries())
 		if sv.temp < 35.5:
 			bad.append("Freezing")
 		if player.food < 15.0:
@@ -152,6 +154,7 @@ func _process(_dt: float) -> void:
 		if not player.alive:
 			bars.text = ("YOU FROZE TO DEATH." if player.surv.froze else ("THE BITE TOOK YOU. YOU TURNED." if player.surv.turned else "YOU DIED.")) + ("  Press Enter to get up again" if player.death_t > 3.5 else "")
 		weapon.text = player.weapons.hud_line()
+		dot.visible = player.alive and player.in_car == null  # always on: what it points at is what E picks
 		prompt.position = Vector2(vp.x / 2.0 - 300.0, vp.y * 0.62)
 		prompt.text = ""
 		var lt := get_tree().get_first_node_in_group("loot")

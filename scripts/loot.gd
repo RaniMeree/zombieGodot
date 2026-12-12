@@ -59,11 +59,26 @@ func nearest(at: Vector3, reach := REACH) -> Dictionary:
 		for dj in range(-1, 2):
 			for di in range(-1, 2):
 				near.append_array(grid.get(k + Vector2i(di, dj), []))
+	# What the centre dot points at wins (the camera's aim, flat); else the nearest.
+	var aim := Vector3.ZERO
+	if player != null and player.cam != null:
+		aim = -player.cam.global_basis.z
+		aim.y = 0.0
+		aim = aim.normalized()
+	var best_score := INF
 	for s in near:
 		var d: float = Vector2(s.pos.x - at.x, s.pos.z - at.z).length()
-		if d < bd and absf(s.pos.y - at.y) < 1.6 and s.kind != "bed" and (s.items == null or not s.items.is_empty() or s.pile == null):
-			bd = d
-			best = s
+		if d < reach and absf(s.pos.y - at.y) < 1.6 and s.kind != "bed" and (s.items == null or not s.items.is_empty() or s.pile == null):
+			var score := d
+			if aim != Vector3.ZERO and d > 0.3:
+				var to := Vector3(s.pos.x - at.x, 0.0, s.pos.z - at.z) / d
+				var ang := acos(clampf(to.dot(aim), -1.0, 1.0))
+				if ang > deg_to_rad(50.0):
+					score += 10.0  # behind or to the side: only when nothing is in front
+				score += ang * 1.5
+			if score < best_score:
+				best_score = score
+				best = s
 	return best
 
 

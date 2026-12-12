@@ -18,6 +18,7 @@ var pitch := -0.12
 var aiming := false
 var force_aim := false  # test hook (pose_test.gd)
 var sneaking := false
+var fall_top := -INF  # highest point of the current fall
 var step_t := 0.0  # distance to the next footstep sound
 var settle := 0.3  # seconds to ignore mouse motion after capture (the warp jumps)
 
@@ -348,6 +349,8 @@ func _physics_process(dt: float) -> void:
 	if moving:
 		top = SPRINT + 0.35 * skills.level("fitness") if sprint else (SNEAK if sneaking else (AIM_WALK if aiming else WALK * (0.8 if surv.energy < 15.0 else 1.0)))
 		top *= surv.cold_mul
+		if surv.limp_t > 0.0:
+			top *= 0.6  # a shot leg or a hard fall
 	moving_now = moving
 	sprinting_now = sprint
 	# footsteps: quicker when running, quiet when sneaking
@@ -364,6 +367,20 @@ func _physics_process(dt: float) -> void:
 		skills.gain("fitness", dt * 0.6)
 	surv.tick(dt, moving, sprint, weapons.cool > 0.0)
 	var air := not is_on_floor()
+	# a fall: past 1.2 m it hurts, and you limp a while (main.js onLand)
+	if air:
+		fall_top = maxf(fall_top, global_position.y)
+	elif fall_top > -INF:
+		var h := fall_top - global_position.y
+		fall_top = -INF
+		if h > 3.0 and alive and climb_path.is_empty():
+			var dmg := pow(h - 3.0, 1.6) * 6.0
+			if Input.is_action_pressed("sneak"):
+				dmg *= 0.75  # rolled
+			surv.limp_t = maxf(surv.limp_t, h * 1.5)
+			lose(dmg)
+			hurt_t = 0.4
+			surv.say("You fell %.1f m and landed hard: -%d health" % [h, roundi(dmg)])
 	var k := minf(1.0, dt * (1.2 if air else 14.0))
 	if not (air and not moving):
 		hvel += (dir.normalized() * top - hvel) * k

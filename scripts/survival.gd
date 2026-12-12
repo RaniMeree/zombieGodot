@@ -104,13 +104,49 @@ func inject_serum() -> void:
 
 
 ## Eating or drinking something: sick food can make you throw up.
-func eat(u: Dictionary) -> void:
+## Wounds on the body (player.js wound): the body bleeds most, an arm less, a leg a
+## little and you limp. A bandage halves the bleeding; only a first aid kit stops it.
+var bleed := 0.0
+var wounds := {}   # part -> true ("torso", "arm", "leg")
+var limp_t := 0.0  # seconds left limping (a shot leg, a hard fall)
+
+
+func wound(part: String) -> void:
+	wounds[part] = true
+	bleed = minf(2.2, bleed + (0.8 if part == "torso" else (0.45 if part == "arm" else 0.3)))
+	if part == "leg":
+		limp_t = maxf(limp_t, 600.0)
+	say({"torso": "Shot in the body: you're bleeding badly", "arm": "Shot in the arm: you're bleeding", "leg": "Shot in the leg: you're limping and bleeding"}.get(part, "You're bleeding"))
+
+
+func injuries() -> String:
+	var t: Array = []
+	for p in wounds:
+		t.append({"torso": "body", "arm": "arm", "leg": "leg"}.get(p, p))
+	var s := ""
+	if bleed > 0.0:
+		s = "Bleeding (%s)" % ", ".join(t)
+	if limp_t > 0.0:
+		s += ("  " if s != "" else "") + "Limping"
+	return s
+
+
+func eat(u: Dictionary, id := "") -> void:
 	player.food = minf(100.0, player.food + float(u.get("food", 0)))
 	if u.has("sick") and randf() < float(u.sick):
 		player.hp = maxf(1.0, player.hp - 20.0)
 		player.water = maxf(0.0, player.water - 15.0)
 		say("You throw up. That was bad")
 	player.water = minf(100.0, player.water + float(u.get("water", 0)))
+	if u.has("hp") and bleed > 0.0:
+		if id == "medkit":
+			bleed = 0.0
+			wounds = {}
+			limp_t = 0.0
+			say("You clean and dress the wounds. The bleeding stops")
+		else:
+			bleed /= 2.0
+			say("The bandage slows the bleeding. A first aid kit would stop it")
 	if u.has("hp"):  # medicine heals more with First Aid
 		player.hp = minf(100.0, player.hp + float(u.hp) * (1.0 + 0.2 * player.skills.level("firstaid")))
 		player.skills.gain("firstaid", 6)
@@ -154,6 +190,10 @@ func tick(dt: float, moving: bool, sprinting: bool, swinging: bool) -> void:
 	player.food = maxf(0.0, player.food - dt * 0.0185 * half)
 	player.water = maxf(0.0, player.water - dt * 0.028 * half)
 	_rot(dt)
+	limp_t = maxf(0.0, limp_t - dt)
+	if bleed > 0.0:
+		player.lose(dt * bleed)
+		calm_t = 0.0  # no healing while you bleed
 	if player.food <= 0.0 or player.water <= 0.0:
 		player.lose(dt)
 	elif calm_t > 4.0 and player.food > 20.0 and player.water > 20.0:
