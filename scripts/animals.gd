@@ -308,6 +308,11 @@ func hurt(a: Dictionary, dmg: float, by = null) -> bool:
 	a.lead = false
 	a.dead_t = 0.0
 	a.speed = 0.0
+	if a.ap != null and not a.ap.has_animation("death"):
+		a.ap.stop()  # no death clip (the rabbit): its legs stop, it falls on its side
+	if a.get("node") != null:
+		_place(a)
+	_animate(a)
 	if a.owner == tag:
 		_say("Your %s is dead" % KINDS[a.kind].name.to_lower())
 	return true
@@ -416,6 +421,8 @@ func _say(t: String) -> void:
 
 
 func hint() -> String:
+	if not butch.is_empty():
+		return "Butchering the %s... %d s" % [KINDS[butch.a.kind].name.to_lower(), ceili(butch.t)]
 	if player.in_car != null or player.global_position.y > 1.5:
 		return ""
 	var a = nearest()
@@ -449,6 +456,16 @@ func use(a: Dictionary) -> void:
 		if _first(BLADES) == "":
 			_say("You need a knife or an axe to butcher it")
 			return
+		if butch.is_empty():  # it takes a while: a rabbit 6 s, a deer or a cow much longer
+			var secs: float = {"rabbit": 6.0, "hen": 5.0, "deer": 20.0, "cow": 30.0, "wolf": 15.0}.get(a.kind, 12.0)
+			if _first(BLADES) == "knife":
+				secs *= 0.8
+			butch = {"a": a, "t": secs, "at": player.global_position, "cut": 0.0}
+			_say("Butchering the %s. Stand still" % KINDS[a.kind].name.to_lower())
+			return
+		if butch.t > 0.0:
+			return
+		butch = {}
 		var lt := get_tree().get_first_node_in_group("loot")
 		for i in range(k.meat):
 			if inv.fits("rawmeat"):
@@ -587,7 +604,30 @@ func _input(e: InputEvent) -> void:
 
 # ---------- every frame ----------
 
+var butch := {}  # the carcass you're cutting up: {a, t, at, cut}
+
+
+func _butch_tick(dt: float) -> void:
+	if butch.is_empty():
+		return
+	if not player.alive or player.global_position.distance_to(butch.at) > 0.6 or not list.has(butch.a):
+		butch = {}
+		_say("Stopped butchering")
+		return
+	butch.t -= dt
+	butch.cut -= dt
+	if butch.cut <= 0.0:
+		butch.cut = 0.9
+		player.body.play_once("Swing", 1.0)
+		var zm := get_tree().get_first_node_in_group("zombies")
+		if zm:
+			zm.blood(Vector3(butch.a.x, 0.25, butch.a.z), Vector3(randf_range(-0.5, 0.5), 1.0, randf_range(-0.5, 0.5)), 0.5)
+	if butch.t <= 0.0:
+		use(butch.a)
+
+
 func _process(dt: float) -> void:
+	_butch_tick(dt)
 	if player == null:
 		return
 	dt = minf(dt, 0.1)

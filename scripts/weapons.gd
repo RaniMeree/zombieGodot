@@ -346,7 +346,11 @@ func _wall_between(a: Vector3, b: Vector3, target: Node) -> bool:
 
 # ---------- guns ----------
 
+var ready_t := 0.0  # > 0: the gun stays up in your hands after a shot from the hip
+
+
 func _fire(g: Dictionary, aiming: bool) -> void:
+	ready_t = 2.5
 	if g.get("infinite", false):  # TEST ARMS: never runs out
 		loaded[current] = maxi(int(loaded.get(current, 0)), 2)
 	if loaded.get(current, 0) <= 0:
@@ -538,20 +542,24 @@ func _impact(at: Vector3, normal: Vector3) -> void:
 
 ## A gun points where you aim (down at the ground when you are not), from the
 ## right hand; clubs and blades follow the hand bone through the swings.
-func _process(_dt: float) -> void:
+func _process(dt: float) -> void:
+	ready_t = maxf(0.0, ready_t - dt)
+	if held != null and is_instance_valid(player):
+		held.visible = player.alive  # dead: the weapon is not hovering over the body
 	if held == null or not WM.is_gun(current) or not is_instance_valid(player):
 		return
 	var b := Basis(Vector3.UP, player.model.rotation.y)
 	var long: bool = current in LONG_GUNS
+	var up: bool = player.aiming or ready_t > 0.0  # aimed, or just fired from the hip
 	if player.body.grip:
-		player.body.grip.on = player.aiming or not long
-	if not player.aiming and long and reload_t <= 0.0:
+		player.body.grip.on = up or not long
+	if not up and long and reload_t <= 0.0:
 		# not aiming: a long gun hangs on its sling across the back, muzzle up over the left shoulder
 		var sb := b * Basis(Vector3.FORWARD, -0.85) * Basis(Vector3.RIGHT, PI / 2.0)
 		var back: Vector3 = player.model.global_position + b * Vector3(0.0, 1.05, 0.13)
 		held.global_transform = Transform3D(sb, back)
 		return
-	if player.aiming:
+	if up:
 		b = b * Basis(Vector3.RIGHT, player.pitch + 0.05)
 	else:
 		b = b * Basis(Vector3.RIGHT, -0.75)

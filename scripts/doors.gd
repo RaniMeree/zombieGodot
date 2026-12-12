@@ -300,6 +300,12 @@ func _process(dt: float) -> void:
 			act = {}
 		else:
 			act.t -= dt
+			if act.has("door"):  # kicking or levering at it: you can see and hear each blow
+				act.blow -= dt
+				if act.blow <= 0.0:
+					act.blow = 0.75
+					player.body.play_once("Swing", 1.2)
+					_snd("door_bang", act.door.pos, 0.7)
 			if act.t <= 0.0:
 				var f: Callable = act.done
 				act = {}
@@ -341,7 +347,7 @@ func hint() -> String:
 	if d.broken:
 		return "Broken door   B   board it up   X   hang a new door"
 	if d.sealed and not d.open:
-		return "E   Unlock from inside" if _inside(d) else ("Locked   E   " + ("force it with the crowbar (4 s, loud)" if player.inv.count("crowbar") > 0 else "kick it in (10 s, very loud)"))
+		return "E   Unlock from inside" if _inside(d) else ("Locked   E   " + ("force it with the crowbar (2 s, loud)" if player.inv.count("crowbar") > 0 else "kick it in (3 s, very loud)"))
 	if d.get("mine", false):
 		pct = "   (your lock: L take it off)"
 	elif not d.open and player.inv.count("lock") > 0:
@@ -426,17 +432,27 @@ func _force(d: Dictionary) -> void:
 		if not d.open:
 			d.open = true
 			_pose(d)
-		_snd("door_bang", d.pos, 1.4)
 	if _inside(d):
 		done.call()
 		_say("You turn the latch from inside")
 		return
+	var kicked := func():  # from outside it gives way: off its hinges (no lock fitted by a survivor: those hold)
+		done.call()
+		d.broken = true
+		d.sealed = false
+		changed[d.id] = true
+		_snd("door_bang", d.pos, 1.6)
+		if d.node != null:
+			d.node.queue_free()
+			d.node = null
 	var bar: bool = player.inv.count("crowbar") > 0
 	_noise(30.0 if bar else 45.0)
-	_start("Forcing the lock with the crowbar (loud)" if bar else "Kicking the door in (very loud)", 4.0 if bar else 10.0, func():
+	_start("Forcing the lock with the crowbar (loud)" if bar else "Kicking the door in (very loud)", 2.0 if bar else 3.0, func():
 		_noise(30.0 if bar else 45.0)
-		done.call()
-		_say("The lock gives. It's an ordinary door now"))
+		kicked.call()
+		_say("The door gives way. B board it up, X hang a new one"))
+	act.door = d
+	act.blow = 0.0
 
 
 ## A blast close by (boom.gd): boards splinter, the door may come off its hinges.

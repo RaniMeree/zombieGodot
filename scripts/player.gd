@@ -16,6 +16,10 @@ const AIM_WALK := 2.2
 var yaw := 0.0
 var pitch := -0.12
 var aiming := false
+## How far the view tilts: down to look at your feet, up only a little (the camera
+## behind you must not sink under you or into the ground).
+const PITCH_DOWN := -1.15
+const PITCH_UP := 0.45
 var force_aim := false  # test hook (pose_test.gd)
 var sneaking := false
 var fall_top := -INF  # highest point of the current fall
@@ -176,7 +180,7 @@ func _unhandled_input(e: InputEvent) -> void:
 		weapons.switch(1)
 	if e is InputEventMouseMotion and captured and settle <= 0.0:
 		yaw -= e.relative.x * SENS
-		pitch = clampf(pitch - e.relative.y * SENS, -1.2, 0.9)
+		pitch = clampf(pitch - e.relative.y * SENS, PITCH_DOWN, PITCH_UP)
 	elif e.is_action_pressed("ui_cancel"):
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	elif e is InputEventMouseButton and e.pressed and not captured and not _window_open():
@@ -257,7 +261,7 @@ func facing_dir() -> Vector3:
 
 ## Recoil: the view climbs a little with each shot.
 func kick(k: float) -> void:
-	pitch = clampf(pitch + k * 1.6, -1.2, 0.9)
+	pitch = clampf(pitch + k * 1.6, PITCH_DOWN, PITCH_UP)
 	yaw += randf_range(-k, k) * 0.6
 
 
@@ -418,7 +422,7 @@ func _animate() -> void:
 	var sp := Vector2(velocity.x, velocity.z).length()
 	if sneaking:
 		body.play("CrouchWalk" if sp > 0.2 else "CrouchIdle", clampf(sp / 1.3, 0.7, 1.4))
-	elif aiming and weapons.is_gun() and sp < 2.6:
+	elif (aiming or weapons.ready_t > 0.0) and weapons.is_gun() and sp < 2.6:
 		body.play("Aim")
 	elif sp > 2.8:
 		body.play("Run", clampf(sp / 5.6, 0.8, 1.35))
