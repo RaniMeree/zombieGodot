@@ -1,4 +1,5 @@
 extends Node3D
+const FX := preload("res://scripts/fx.gd")
 ## Explosives (the browser game's boom.js): thrown molotovs (fire on the ground),
 ## pipe bombs (a blast), dynamite (a 2.5 s fuse, the biggest blast you can throw),
 ## hand grenades (land, roll, go off) and timer bombs (beep, pull the horde in,
@@ -52,6 +53,8 @@ func setup(p) -> void:
 	add_child(ring)
 	if "--boom" in OS.get_cmdline_user_args():
 		get_tree().create_timer(5.0).timeout.connect(_test)
+	if "--fxshot" in OS.get_cmdline_user_args():
+		get_tree().create_timer(7.0).timeout.connect(_fx_shot)
 	if "--tanks" in OS.get_cmdline_user_args():
 		get_tree().create_timer(9.0).timeout.connect(_test_tanks)
 
@@ -233,13 +236,18 @@ func throw_it(id: String) -> bool:
 	if LIGHT.has(id):
 		_snd("fuse")
 	if player.body and player.body.has_method("play_once"):
-		player.body.play_once("Swing")
-	var mesh := throw_mesh(id)
-	add_child(mesh)
-	var from: Vector3 = player.global_position + Vector3(0, 1.4, 0)
-	mesh.global_position = from
-	var d := Vector2(t.x - from.x, t.z - from.z).length()
-	live.append({"kind": "fly", "id": id, "mesh": mesh, "from": from, "to": t, "t": 0.0, "dur": 0.35 + d * 0.045, "h": 1.2 + d * 0.15})
+		player.body.play_once("Swing", 0.6)
+	# it leaves the hand at the top of the swing, not before the arm moves
+	get_tree().create_timer(0.28).timeout.connect(func():
+		if not is_instance_valid(player):
+			return
+		var mesh := throw_mesh(id)
+		add_child(mesh)
+		var from: Vector3 = player.body.hand.global_position if player.body and player.body.hand else player.global_position + Vector3(0, 1.6, 0)
+		mesh.global_position = from
+		var d := Vector2(t.x - from.x, t.z - from.z).length()
+		live.append({"kind": "fly", "id": id, "mesh": mesh, "from": from, "to": t, "t": 0.0, "dur": 0.35 + d * 0.045, "h": 1.2 + d * 0.15})
+		_snd("whoosh", from, 0.6))
 	_noise(player.global_position, 6.0)
 	return true
 
@@ -313,6 +321,8 @@ func blast(at: Vector3, power := 1.0) -> void:
 	ball.material_override = bm
 	add_child(ball)
 	ball.global_position = at + Vector3(0, 0.8, 0)
+	ball.visible = false  # the particles below are the fireball now (fx.gd); this only times the flash
+	FX.explosion(self, at, r)
 	var light := OmniLight3D.new()
 	light.light_color = Color("#ffb347")
 	light.omni_range = 30.0
@@ -320,20 +330,9 @@ func blast(at: Vector3, power := 1.0) -> void:
 	add_child(light)
 	light.global_position = at + Vector3(0, 2, 0)
 	live.append({"kind": "ball", "mesh": ball, "light": light, "t": 0.0, "r": r})
-	var mark := MeshInstance3D.new()
-	var pm := CylinderMesh.new()  # a round black mark
-	pm.top_radius = r * 0.55
-	pm.bottom_radius = r * 0.55
-	pm.height = 0.01
-	pm.radial_segments = 20
-	pm.rings = 1
-	mark.mesh = pm
-	mark.material_override = mats.scorch
-	add_child(mark)
-	mark.global_position = at + Vector3(0, 0.035, 0)
-	live.append({"kind": "mark", "mesh": mark, "t": 0.0})
-	for i in range(6):
-		_smoke(at + Vector3(randf_range(-1, 1), 0.5, randf_range(-1, 1)), randf() * 0.6)
+	var mark := FX.scorch(self, at, r, get_world_3d().direct_space_state)  # none from a burst in the air
+	if mark:
+		live.append({"kind": "mark", "mesh": mark, "t": 0.0})
 	var you: Vector3 = player.global_position
 	_noise(at, 90.0)
 	# Zombies: close ones are torn apart, further ones knocked down hard.
@@ -375,29 +374,23 @@ func blast(at: Vector3, power := 1.0) -> void:
 
 
 func _smoke(at: Vector3, delay: float) -> void:
-	var s := MeshInstance3D.new()
-	var sm := SphereMesh.new()
-	sm.radial_segments = 6
-	sm.rings = 4
-	s.mesh = sm
-	s.material_override = mats.smoke.duplicate()
-	s.scale = Vector3.ONE * randf_range(0.6, 1.1)
-	s.visible = delay <= 0.0
+	if delay > 0.0:
+		get_tree().create_timer(delay).timeout.connect(_smoke.bind(at, 0.0))
+		return
+	var s := FX.smoke_column(0.8)
+	s.one_shot = true
+	s.amount = 3
+	s.explosiveness = 0.6
 	add_child(s)
 	s.global_position = at
-	live.append({"kind": "smoke", "mesh": s, "t": -delay, "vy": randf_range(0.6, 1.2)})
+	s.emitting = true
+	get_tree().create_timer(s.lifetime + 0.5).timeout.connect(s.queue_free)
 
 
-func _flame(parent: Node3D, w: float, h: float) -> MeshInstance3D:
-	var f := MeshInstance3D.new()
-	var cm := CylinderMesh.new()
-	cm.top_radius = 0.0
-	cm.bottom_radius = 0.22 * w
-	cm.height = 0.9 * h
-	cm.radial_segments = 6
-	f.mesh = cm
-	f.material_override = mats.flame if randf() < 0.6 else mats.flame2
+func _flame(parent: Node3D, w: float, h: float) -> Node3D:
+	var f := FX.flame(w, h)  # licking particle flames (fx.gd), not cones
 	parent.add_child(f)
+	f.emitting = true
 	return f
 
 
@@ -418,6 +411,10 @@ func fire_at(at: Vector3) -> void:
 	light.light_energy = 4.0
 	g.add_child(light)
 	light.position.y = 1.2
+	var col := FX.smoke_column(1.2)
+	g.add_child(col)
+	col.position.y = 1.5
+	col.emitting = true
 	_noise(at, 25.0)
 	live.append({"kind": "fire", "g": g, "flames": flames, "light": light, "at": at, "t": 0.0, "tick": 0.0})
 
@@ -779,3 +776,16 @@ func _test_tanks() -> void:
 	await get_tree().create_timer(1.0).timeout
 	t.node.shot_hit(30.0, t.pos, Vector3.LEFT)
 	print("TANKS shot: gone ", t.gone, "  saved ", tanks_gone.size())
+
+
+## Test hook (--fxshot): a blast and a fire in front of you, three pictures as they burn.
+func _fx_shot() -> void:
+	var f: Vector3 = player.facing_dir()
+	var r: Vector3 = f.cross(Vector3.UP)
+	var p: Vector3 = player.global_position
+	blast(p + f * 12.0)
+	fire_at(p + f * 7.0 + r * 3.0)
+	for t in [0.15, 0.6, 2.5]:
+		await get_tree().create_timer(t if t == 0.15 else (0.45 if t == 0.6 else 1.9)).timeout
+		get_viewport().get_texture().get_image().save_png(ProjectSettings.globalize_path("res://shots/fx_%d.png" % int(t * 100)))
+	get_tree().quit()

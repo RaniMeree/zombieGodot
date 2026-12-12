@@ -393,11 +393,27 @@ func _click() -> PackedFloat32Array:
 	return b
 
 
+## An explosion: the sharp crack of the blast front, a heavy body of noise that
+## falls in pitch, a sub-bass punch, debris pattering down and a long rumble rolling
+## away off the buildings.
 func _boom() -> PackedFloat32Array:
-	var b := _buf(1.7)
-	_nz(b, 0.0, 1.6, "lowpass", 260, 35, 0.9, 1.2, "burst")
-	_tone(b, 0.0, 0.6, "sine", 70, 28, 0.8)
-	_nz(b, 0.0, 0.12, "bandpass", 1800, 400, 0.5)
+	var b := _buf(4.0)
+	_nz(b, 0.0, 0.035, "highpass", 2500, 1200, 1.0)
+	_nz(b, 0.0, 0.9, "lowpass", 1400, 90, 1.0, 0.9)
+	_tone(b, 0.0, 1.1, "sine", 58, 22, 1.0)
+	_tone(b, 0.0, 0.25, "triangle", 110, 40, 0.5)
+	_nz(b, 0.05, 3.6, "lowpass", 240, 35, 0.45, 0.8, "burst")
+	for i in range(26):  # bits coming down
+		var t := 0.35 + randf() * 2.2
+		_nz(b, t, 0.03 + randf() * 0.05, "bandpass", 1500 + randf() * 2500, 800, 0.06 + randf() * 0.08, 3.0)
+	for i in range(3):  # the boom coming back off walls
+		_nz(b, 0.25 + i * 0.32 + randf() * 0.1, 0.5, "lowpass", 500, 70, 0.35 / (i + 1), 0.8)
+	var peak := 0.0
+	for v in b:
+		peak = maxf(peak, absf(v))
+	if peak > 0.98:
+		for i in range(b.size()):
+			b[i] = tanh(b[i] / peak * 1.4) * 0.95  # loud but rounded, not clipped
 	return b
 
 
