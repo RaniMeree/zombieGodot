@@ -829,6 +829,22 @@ func _process(dt: float) -> void:
 				mx = dirv.x
 				mz = dirv.y
 				speed = 0.0 if (d < 0.8 or z.scream_t > 0.0) else ((3.0 if f > 0.0 else chase) + 3.2 * f) * z.speed_mul * cold_mul
+				# A wall you built in the way: they tear at it until it falls (the fast ones won't bother).
+				var bld := get_tree().get_first_node_in_group("build") if z.lv == 0 else null
+				var bw = bld.between(z.position, tg) if bld and not bld.pieces.is_empty() else null
+				if bw != null:
+					if not z.fresh:
+						bld.damage(bw, dt)
+					mx = bw.x - z.position.x
+					mz = bw.z - z.position.z
+					var bl := maxf(0.001, Vector2(mx, mz).length())
+					mx /= bl
+					mz /= bl
+					z.attacking = true
+					z.speed = 0.0
+					z.rot = atan2(mx, mz)
+					z.animate(dt)
+					continue
 				if z.fresh and z.lv == 0:
 					var drs := get_tree().get_first_node_in_group("doors")
 					if drs:

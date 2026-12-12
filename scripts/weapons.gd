@@ -143,6 +143,10 @@ func _say(t: String) -> void:
 
 func tick(dt: float, trigger: bool, trigger_pressed: bool, aiming: bool) -> void:
 	cool -= dt
+	var bld := get_tree().get_first_node_in_group("build")
+	if bld and bld.on:  # the click builds instead
+		trigger = false
+		trigger_pressed = false
 	msg_t -= dt
 	if current != "fists" and player.inv.count(current) <= 0:
 		current = "fists"  # dropped or put away

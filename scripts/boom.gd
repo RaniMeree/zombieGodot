@@ -298,7 +298,7 @@ func blast(at: Vector3, power := 1.0) -> void:
 		var d := Vector2(you.x - at.x, you.z - at.z).length()
 		if d < r and absf(you.y - at.y) < 3.0:
 			player.lose(110.0 if d < r * 0.35 else 15.0 + 70.0 * (1.0 - d / r))
-	for g in ["doors", "windows"]:
+	for g in ["doors", "windows", "build"]:
 		var n := get_tree().get_first_node_in_group(g)
 		if n:
 			n.blast(at, r)

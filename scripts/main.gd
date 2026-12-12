@@ -135,6 +135,12 @@ func _ready() -> void:
 		pk.setup(player)
 		if sv.loaded_data.has("picks"):
 			pk.load_state(sv.loaded_data.picks)
+		var bu := preload("res://scripts/build.gd").new()
+		bu.add_to_group("build")
+		add_child(bu)
+		bu.setup(player)
+		if sv.loaded_data.has("built"):
+			bu.load_state(sv.loaded_data.built)
 		var gr := preload("res://scripts/gear.gd").new()
 		gr.add_to_group("gear")
 		add_child(gr)
