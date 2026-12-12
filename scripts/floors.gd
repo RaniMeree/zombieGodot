@@ -41,6 +41,7 @@ func _ready() -> void:
 		r["levels"] = lvs
 		list.append(r)
 	print("Buildings with stairs: ", list.size())
+	_fire_doors()
 	if test:
 		get_tree().create_timer(12.0).timeout.connect(_test)
 
@@ -228,6 +229,89 @@ func _spot(r: Dictionary, lv: int, lift: bool) -> Array:
 	return []
 
 
+## Outside stairs (a fire escape) reach each upper floor at a landing against the
+## side wall, and the way in from the landing went straight through the bricks: you
+## stepped off the landing and were in the corridor. Every such crossing gets a real
+## fire door: a steel door in a frame on the outside of the wall with a push bar and
+## a lit EXIT sign over it, and the same door on the inside. Taking the stairs you
+## hear it open and bang shut behind you.
+var door_at: Array = []  # [old-world point, building id]: the fire doors (for the sound)
+
+
+func _fire_doors() -> void:
+	var steel := StandardMaterial3D.new()
+	steel.albedo_color = Color(0.17, 0.26, 0.2)
+	steel.roughness = 0.55
+	steel.metallic = 0.5
+	var frame := StandardMaterial3D.new()
+	frame.albedo_color = Color(0.22, 0.22, 0.23)
+	frame.roughness = 0.6
+	frame.metallic = 0.6
+	var bar := StandardMaterial3D.new()
+	bar.albedo_color = Color(0.7, 0.7, 0.68)
+	bar.metallic = 0.9
+	bar.roughness = 0.3
+	var sign := StandardMaterial3D.new()
+	sign.albedo_color = Color(0.1, 0.55, 0.3)
+	sign.emission_enabled = true
+	sign.emission = Color(0.15, 0.9, 0.45)
+	sign.emission_energy_multiplier = 1.4
+	var holder := Node3D.new()
+	holder.name = "FireDoors"
+	add_child(holder)
+	for r in list:
+		if r.rect == null:
+			continue
+		var q: Array = r.rect
+		var x0 := float(q[0])
+		for key in (r.paths as Dictionary):
+			var pts: Array = r.paths[key]
+			for i in range(pts.size() - 1):
+				var a: Array = pts[i]
+				var b: Array = pts[i + 1]
+				var y := float(a[1])
+				if y < 1.5 or absf(float(b[1]) - y) > 0.01:
+					continue
+				var dx := float(b[0]) - float(a[0])
+				var dz := float(b[2]) - float(a[2])
+				if absf(dx) < 1.2 or absf(dz) > 0.3:
+					continue  # not a walk in through the side wall
+				if minf(float(a[0]), float(b[0])) > x0 - 0.2 or maxf(float(a[0]), float(b[0])) < x0 + 0.2:
+					continue  # does not cross the wall
+				var z := (float(a[2]) + float(b[2])) * 0.5
+				var dup := false
+				for e in door_at:
+					if (e[0] as Vector3).distance_to(Vector3(x0, y, z)) < 0.5:
+						dup = true
+				if dup:
+					continue
+				door_at.append([Vector3(x0, y, z), r.id])
+				for side in [-1.0, 1.0]:  # outside face, inside face
+					var g := Node3D.new()
+					holder.add_child(g)
+					g.position = Vector3(x0 + (-0.025 if side < 0.0 else 0.225), y, z)
+					g.rotation.y = -PI / 2.0 if side < 0.0 else PI / 2.0
+					_door_box(g, Vector3(1.04, 0.07, 0.06), Vector3(0, 2.12, 0), frame)
+					_door_box(g, Vector3(0.07, 2.15, 0.06), Vector3(-0.485, 1.075, 0), frame)
+					_door_box(g, Vector3(0.07, 2.15, 0.06), Vector3(0.485, 1.075, 0), frame)
+					_door_box(g, Vector3(0.9, 2.05, 0.045), Vector3(0, 1.04, 0.012), steel)
+					_door_box(g, Vector3(0.7, 0.05, 0.05), Vector3(0, 1.0, 0.06), bar)
+					_door_box(g, Vector3(0.04, 0.06, 0.04), Vector3(-0.33, 1.0, 0.045), bar)
+					_door_box(g, Vector3(0.04, 0.06, 0.04), Vector3(0.33, 1.0, 0.045), bar)
+					_door_box(g, Vector3(0.36, 0.14, 0.05), Vector3(0, 2.3, 0.02), sign)
+	print("Fire doors: ", door_at.size())
+
+
+func _door_box(g: Node3D, size: Vector3, at: Vector3, m: Material) -> void:
+	var mi := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = size
+	mi.mesh = bm
+	mi.material_override = m
+	mi.position = at
+	g.add_child(mi)
+
+
 ## Take the stairs (main.js useStairs).
 func use(r: Dictionary, s: Array, up: bool, pick := -1) -> void:
 	var lv := int(s[0])
@@ -269,6 +353,13 @@ func use(r: Dictionary, s: Array, up: bool, pick := -1) -> void:
 		path.append(world.to_global(Vector3(float(q[0]), float(q[1]) + 0.05, float(q[2]))))
 	if to < lv:
 		path.reverse()
+	for e in door_at:  # through a fire door: it opens, and bangs shut after you
+		if e[1] == r.id and (absf((e[0] as Vector3).y - WT.floor_y(lv)) < 0.3 or absf((e[0] as Vector3).y - WT.floor_y(to)) < 0.3):
+			var sn := get_tree().get_first_node_in_group("sound")
+			if sn:
+				var wp: Vector3 = world.to_global(e[0] as Vector3) + Vector3(0, 1.2, 0)
+				sn.play("door_open", wp, 1.0)
+				get_tree().create_timer(1.2).timeout.connect(func(): sn.play("door_close", wp, 1.0))
 	player.climb(path, float(r.climb) * absf(to - lv) if int(r.hop) == 0 else float(r.climb), arrive)
 
 
