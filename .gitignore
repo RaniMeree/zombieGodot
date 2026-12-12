@@ -2,3 +2,4 @@
 engine/
 shots/
 *.tmp
+server/world.json

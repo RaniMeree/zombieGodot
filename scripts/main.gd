@@ -49,6 +49,11 @@ func _ready() -> void:
 				player.yaw = sp[1]
 		add_child(player)
 		player.surv.setup(player, clock, city)
+		var net := preload("res://scripts/net.gd").new()
+		net.player = player
+		add_child(net)
+		if "--nettest" in args:
+			add_child(preload("res://scripts/net_test.gd").new())
 		var lt := preload("res://scripts/loot.gd").new()
 		lt.add_to_group("loot")
 		add_child(lt)

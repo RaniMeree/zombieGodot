@@ -35,6 +35,7 @@ var food := 100.0   # filled by eating; stage 7 makes them run down
 var water := 100.0
 var surv = preload("res://scripts/survival.gd").new()  # food, water, rest, cold, infection (stage 7)
 var moving_now := false
+var bot := "--bot" in OS.get_cmdline_user_args()
 var sprinting_now := false
 var cam_yaw: Node3D
 var cam_pitch: Node3D
@@ -199,6 +200,10 @@ func _physics_process(dt: float) -> void:
 	aiming = alive and (Input.is_action_pressed("aim") or force_aim)
 	sneaking = alive and Input.is_action_pressed("sneak")
 	var inp := Input.get_vector("move_left", "move_right", "move_forward", "move_back") if alive and not grabbed else Vector2.ZERO
+	if bot and alive:
+		# Test hook (--bot): walk round in a slow circle, for a second game to watch.
+		inp = Vector2(0.0, -1.0)
+		yaw += dt * 0.45
 	var dir := Basis(Vector3.UP, yaw) * Vector3(inp.x, 0.0, inp.y)
 	var moving := dir.length() > 0.05
 	if stamina < 3.0:
