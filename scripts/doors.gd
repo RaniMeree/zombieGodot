@@ -29,6 +29,8 @@ var changed := {}  # id -> true: saved
 var act := {}  # a timed action: {t, text, at, done}
 var plank_mat: StandardMaterial3D
 var t_show := 0.0
+var houses: Array = []  # every house record from the export (label, x0, z0, w, d, doors, edge): quest.gd finds the story's buildings here
+var quest = null  # quest.gd: story locks on some buildings' doors
 
 
 func setup(p) -> void:
@@ -39,7 +41,6 @@ func setup(p) -> void:
 	plank_mat = StandardMaterial3D.new()
 	plank_mat.albedo_color = Color("#8a6a48")
 	var dir := WT.DIR + "doors/"
-	var houses: Array = []
 	if DirAccess.dir_exists_absolute(dir):
 		for f in DirAccess.get_files_at(dir):
 			if not f.ends_with(".json"):
@@ -96,12 +97,23 @@ func _cells(a: Vector3, b: Vector3) -> Array:
 
 ## Seal the houses (main.js sealHouses): the same ones every time, by where they stand.
 func _seal(houses: Array) -> void:
+	var story := {}  # the story's buildings are never sealed (main.js storyHouses)
+	var qj = JSON.parse_string(FileAccess.get_file_as_string("res://assets/quest.json")) if FileAccess.file_exists("res://assets/quest.json") else null
+	if qj is Dictionary:
+		for l in qj.locks:
+			if l.has("house"):
+				story[str(l.house[0])] = true
+		for p in qj.picks:
+			if p.has("in"):
+				story[str(p["in"][0])] = true
 	var seen := {}
 	for h in houses:
 		var key := "%d_%d" % [roundi(float(h.x0)), roundi(float(h.z0))]
 		if seen.has(key):
 			continue
 		seen[key] = true
+		if story.has(str(h.get("label", ""))):
+			continue
 		var outs: Array = []
 		for id in h.edge:
 			if by_id.has(id):
@@ -319,6 +331,8 @@ func hint() -> String:
 	var d = nearest()
 	if d == null:
 		return ""
+	if quest != null and d.has("quest") and not quest.is_open_id(d.quest):
+		return quest.lock_hint(d.quest)
 	var pct := ""
 	if d.nailed and not d.boards.is_empty():
 		return "Nailed shut. Someone marked it: nothing left in there"
@@ -336,6 +350,9 @@ func hint() -> String:
 
 
 func use(d: Dictionary) -> void:
+	if quest != null and d.has("quest") and not quest.is_open_id(d.quest):
+		quest.try_lock(d.quest)
+		return
 	if d.nailed and not d.boards.is_empty() and not _inside(d):
 		_say("Nailed shut with long nails and marked by someone before you: nothing left in there")
 		return
@@ -360,6 +377,8 @@ func use(d: Dictionary) -> void:
 
 func toggle(d: Dictionary) -> bool:
 	if d.broken or not d.boards.is_empty():
+		return false
+	if quest != null and d.has("quest") and not quest.is_open_id(d.quest):
 		return false
 	if d.open:  # nobody may stand in the doorway
 		var people: Array = [player.global_position]

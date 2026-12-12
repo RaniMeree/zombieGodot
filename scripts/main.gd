@@ -130,6 +130,14 @@ func _ready() -> void:
 		dr.setup(player)
 		if sv.loaded_data.has("doors"):
 			dr.load_state(sv.loaded_data.doors)
+		var qu := preload("res://scripts/quest.gd").new()
+		qu.add_to_group("quest")
+		add_child(qu)
+		qu.setup(player, dr)
+		if sv.loaded_data.has("quest"):
+			qu.load_state(sv.loaded_data.quest)
+		else:
+			qu.attach()
 		var pk := preload("res://scripts/picks.gd").new()
 		pk.add_to_group("picks")
 		add_child(pk)

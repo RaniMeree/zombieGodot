@@ -88,6 +88,9 @@ func write() -> void:
 	var drs := get_tree().get_first_node_in_group("doors")
 	if drs:
 		d["doors"] = drs.save_state()
+	var qus := get_tree().get_first_node_in_group("quest")
+	if qus:
+		d["quest"] = qus.save_state()
 	var trs := get_tree().get_first_node_in_group("trees")
 	if trs:
 		d["felled"] = trs.save_state()
