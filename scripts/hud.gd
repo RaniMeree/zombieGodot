@@ -160,6 +160,9 @@ func _process(_dt: float) -> void:
 			var s: Dictionary = lt.nearest(player.global_position)
 			if not s.is_empty():
 				prompt.text = "E   " + ("Search: " if s.items == null else "") + s.label + ("  (empty)" if s.items != null and s.items.is_empty() else "")
+		var so := get_tree().get_first_node_in_group("social")
+		if so and so.near_id() != 0 and so.menu == null:
+			prompt.text = "E   " + str(so.net.others[so.near_id()].n)
 		if player.surv.near_bed() and not player.surv.sleeping and player.alive:
 			prompt.text = "E   Sleep"
 		toasts.position = Vector2(vp.x - 440.0, 150.0)
@@ -173,7 +176,7 @@ func _process(_dt: float) -> void:
 		toasts.text = "\n".join(tl)
 	if not stats.visible:
 		return
-	stats.text = "%d fps  (%.1f ms a frame)\ndraw calls %d   objects %d\nvideo mem %.0f MB   static mem %.0f MB\n%s\nWASD move, Shift run, Alt sneak, Space jump, right mouse aim, click attack, Q switch, R reload, E search or sleep, Tab backpack, N skip to dusk/dawn, F light, Esc mouse, F3 hide" % [
+	stats.text = "%d fps  (%.1f ms a frame)\ndraw calls %d   objects %d\nvideo mem %.0f MB   static mem %.0f MB\n%s\nWASD move, Shift run, Alt sneak, Space jump, right mouse aim, click attack, Q switch, R reload, E search / sleep / player, Enter chat, Y accept, Tab backpack, N skip to dusk/dawn, F light, Esc mouse, F3 hide" % [
 		Engine.get_frames_per_second(),
 		1000.0 / maxf(1.0, Engine.get_frames_per_second()),
 		Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),

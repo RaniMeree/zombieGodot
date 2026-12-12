@@ -226,6 +226,19 @@ func _melee_land() -> void:
 		hits += 1
 		if n.has_method("melee_hit"):
 			n.melee_hit(m.dmg, m.crit, player.sneaking, dv.normalized())
+	# Other survivors in the arc (not teammates): the relay passes the blow on.
+	var net := get_tree().get_first_node_in_group("net")
+	if net and net.online():
+		for oid in net.others:
+			var o: Dictionary = net.others[oid]
+			if o.a == "Death" or o.c or net.mates.has(oid):
+				continue
+			var dv := Vector3(o.x - from.x, 0.0, o.z - from.z)
+			var d := dv.length()
+			if d < m.reach + 0.2 and d > 0.001 and dv.normalized().dot(fwd) > 0.35:
+				net.send({"t": "pvp", "to": oid, "dmg": roundi(15.0 * m.dmg), "w": "melee"})
+				o.hit_t = 0.45
+				hits += 1
 	if hits > 0:
 		_make_noise(from, 8.0)
 		if wear.has(current):
@@ -277,7 +290,11 @@ func _fire(g: Dictionary, aiming: bool) -> void:
 		q.exclude = [player.get_rid()]
 		var r := get_world_3d().direct_space_state.intersect_ray(q)
 		var hit_at := end
-		if not r.is_empty():
+		var wall_d: float = g.range if r.is_empty() else start.distance_to(r.position)
+		if _shoot_players(start, dir, wall_d, g):
+			r = {}
+			hit_at = start + dir * wall_d
+		elif not r.is_empty():
 			hit_at = r.position
 			var c: Object = r.collider
 			var tgt: Node = c as Node
@@ -293,6 +310,51 @@ func _fire(g: Dictionary, aiming: bool) -> void:
 	flash_t = 0.05
 	player.kick(g.get("kick", 0.02))
 	_make_noise(player.global_position, g.noise)
+
+
+## A bullet meeting another survivor before the wall: where on them it hit
+## (the browser game: over 1.5 m the head if within 0.17 m of their middle,
+## under 0.92 m a leg, off to the side an arm, else the body). True if it hit.
+func _shoot_players(start: Vector3, dir: Vector3, max_d: float, g: Dictionary) -> bool:
+	var net := get_tree().get_first_node_in_group("net")
+	if net == null or not net.online():
+		return false
+	var best := 0
+	var bt := max_d
+	var part := ""
+	for oid in net.others:
+		var o: Dictionary = net.others[oid]
+		if o.a == "Death" or o.c or net.mates.has(oid):
+			continue
+		var c := Vector3(o.x, o.y, o.z)
+		var flat := Vector2(dir.x, dir.z)
+		if flat.length() < 0.01:
+			continue
+		var t := Vector2(c.x - start.x, c.z - start.z).dot(flat.normalized()) / flat.length()
+		if t < 0.4 or t > bt:
+			continue
+		var at := start + dir * t
+		var off := Vector2(at.x - c.x, at.z - c.z).length()
+		var ph := at.y - c.y
+		if off > 0.4 or ph < 0.0 or ph > 1.92:
+			continue
+		var p := ("head" if off < 0.17 else "") if ph > 1.5 else ("leg" if ph < 0.92 else ("arm" if off > 0.2 else "torso"))
+		if p == "":
+			continue
+		best = oid
+		bt = t
+		part = p
+	if best == 0:
+		return false
+	var o: Dictionary = net.others[best]
+	net.send({"t": "pvp", "to": best, "dmg": roundi(20.0 * g.dmg * {"head": 50.0, "torso": 1.0, "arm": 0.6, "leg": 0.7}[part]), "w": "gun", "part": part})
+	o.hit_t = 0.45
+	if part == "head":
+		_say("Headshot")
+	var zm := get_tree().get_first_node_in_group("zombies")
+	if zm:
+		zm.blood(Vector3(o.x, o.y + 1.3, o.z), dir)
+	return true
 
 
 func _make_noise(at: Vector3, r: float) -> void:

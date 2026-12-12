@@ -52,6 +52,11 @@ func _ready() -> void:
 		var net := preload("res://scripts/net.gd").new()
 		net.player = player
 		add_child(net)
+		var soc := preload("res://scripts/social.gd").new()
+		soc.player = player
+		soc.net = net
+		soc.add_to_group("social")
+		add_child(soc)
 		if "--nettest" in args:
 			add_child(preload("res://scripts/net_test.gd").new())
 		var lt := preload("res://scripts/loot.gd").new()
