@@ -19,7 +19,7 @@ for (const id of ids) {
     const t = L.TOWNS.find((x) => x.id === ${JSON.stringify(id)}) || L.PLACES.find((x) => x.id === ${JSON.stringify(id)});
     const n0 = globalThis.LATE_N0?.[t.id] ?? ex.boxes.length;
     if (!globalThis.LATE_GROUPS?.[t.id]) {
-      try { U.seeded("town" + t.id, () => W.buildLateTown(t)); } catch (e) { return ["ERR", String(e)]; }
+      try { ex.noteHouses(U.seeded("town" + t.id, () => W.buildLateTown(t))); } catch (e) { return ["ERR", String(e)]; }
     }
     const g = globalThis.LATE_GROUPS[t.id];
     const tiles = ex.collect(g), bt = ex.boxTiles(ex.boxes.slice(n0));

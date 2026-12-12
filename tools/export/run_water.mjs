@@ -3,15 +3,19 @@
 // { boxes: [[x0, z0, x1, z1], ...], island: {x, z, rx, rz} } in old-world metres.
 // The start world first, then each town in turn (their ponds join WATERS as they are built).
 import { execFileSync } from "node:child_process";
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { restart } from "./chrome.mjs";
 const run = (code) => JSON.parse(execFileSync("node", ["cdp.mjs", "-e", code], { encoding: "utf8", maxBuffer: 1 << 26 }));
+const big = (code) => {
+  const r = run(`const ex = await import("/export/export.js?v=2"); const v = await (async () => { ${code} })(); await ex.post("water_tmp.json", JSON.stringify(v)); return 1;`);
+  return r === 1 ? JSON.parse(readFileSync("../../export_out/water_tmp.json", "utf8")) : r;
+};
 console.log(JSON.stringify(await restart()));
 run(`globalThis.frontOf ||= () => {}; globalThis.budget ||= { out: { n: 15, drive: 4 }, park: { n: 35, drive: 6 } }; globalThis.pool ??= null; return 1;`);
 const ids = run(`const L = await import("/src/land.js"); return L.TOWNS.filter((t) => t.late && t.id !== "B").map((t) => t.id);`);
 const seen = new Set(), boxes = [];
 const take = () => {
-  const list = run(`const T = await import("/src/town.js"); return T.WATERS.map((w) => w.slice(0, 4).map((v) => Math.round(v * 10) / 10));`);
+  const list = big(`const T = await import("/src/town.js"); return T.WATERS.map((w) => w.slice(0, 4).map((v) => Math.round(v * 10) / 10));`);
   for (const b of list) { const k = b.join(","); if (!seen.has(k)) { seen.add(k); boxes.push(b); } }
 };
 take();

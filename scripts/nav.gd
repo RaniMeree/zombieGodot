@@ -9,6 +9,7 @@ extends RefCounted
 
 const CELL := 0.5
 const R := 0.25
+static var doors = null  # doors.gd: shut street doors block the dead too
 const LIMIT := 60.0  # metres of path the search reaches (they only hear you within that)
 
 var x0 := 0.0
@@ -112,6 +113,8 @@ func cz(j: int) -> float:
 
 func blocked(x: float, z: float) -> bool:
 	if x <= x0 or z <= z0 or x >= x0 + nx * CELL or z >= z0 + nz * CELL:
+		return true
+	if doors != null and doors.shut_at(x, z, y_base):
 		return true
 	return block[idx(x, z)] == 1
 

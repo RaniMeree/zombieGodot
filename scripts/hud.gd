@@ -175,6 +175,11 @@ func _process(_dt: float) -> void:
 			var fh: String = fmh.hint()
 			if fh != "":
 				prompt.text = fh
+		var drh := get_tree().get_first_node_in_group("doors")
+		if drh and not (bp and bp.visible) and player.alive:
+			var dh: String = drh.hint()
+			if dh != "":
+				prompt.text = dh
 		var wah := get_tree().get_first_node_in_group("water")
 		if wah and not (bp and bp.visible) and player.alive:
 			var wh: String = wah.hint()

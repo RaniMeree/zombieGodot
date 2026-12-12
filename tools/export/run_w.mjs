@@ -6,6 +6,7 @@ const step = `
 const ex = await import("/export/export.js?v=2");
 if (!globalThis.EXPW) {
   ex.uncull(); await new Promise((r) => setTimeout(r, 8000));   // everything back in the scene (a few slowed frames)
+  ex.noteHouses(game.houses);
   const tiles = ex.collect(game.outer.scene);
   const bt = ex.boxTiles(ex.boxes);
   const keys = [...new Set([...tiles.keys(), ...bt.keys()])].sort();

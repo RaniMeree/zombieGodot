@@ -14,6 +14,7 @@ import { FarCull } from "/src/cull.js";
 import { mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
 import { boxes } from "/src/collide.js";
 import { cars } from "/src/cars.js";
+import { doors as DOORLIST } from "/src/doors.js";
 
 export const TILE = 120, GX0 = -5040, GZ0 = -3240;
 export const tileOf = (x, z) => [Math.floor((x - GX0) / TILE), Math.floor((z - GZ0) / TILE)];
@@ -91,7 +92,50 @@ async function stub(m) {
 }
 // Each session writes its own table (mats/<session>.json); Godot reads them all.
 const SESSION = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-export async function saveMats() { await post("mats/" + SESSION + ".json", JSON.stringify(MATS)); }
+export async function saveMats() {
+  await saveDoors();
+  await post("mats/" + SESSION + ".json", JSON.stringify(MATS));
+}
+
+// ---- doors (Godot doors.gd swings them): street-level doors are left out of the tiles
+// (their panel, the boards nailed on, a spray mark) and written to doors/<session>.json:
+// { doors: [{ id, x, y, z, yaw, w, oa, open, broken, boards, mat }], houses: [{ x0, z0, w, d, label, kind, doors: [id], edge: [id] }] }
+const DOORS = new Map(), HOUSES = new Set(), wv = new THREE.Vector3(), wq = new THREE.Quaternion(), ax = new THREE.Vector3();
+export function noteHouses(list) { for (const h of list || []) if (h.doors?.length) HOUSES.add(h); }
+function markDoors() {
+  for (const d of DOORLIST) {
+    if (DOORS.has(d) || !d.pivot.parent) continue;
+    d.pivot.updateWorldMatrix(true, false);
+    d.pivot.getWorldPosition(wv);
+    if (wv.y > 1) continue;   // upstairs doors stay in the floor files as they are
+    d.pivot.getWorldQuaternion(wq);
+    ax.set(d.axis === "x" ? 1 : 0, 0, d.axis === "x" ? 0 : 1).applyQuaternion(wq);
+    d.pivot.userData.moves = true;
+    for (const b of d.boards) b.mesh.userData.moves = true;
+    for (const c of d.parent.children) if (c.isMesh && c.geometry?.type === "PlaneGeometry" && c.geometry.parameters?.width === 1.05 && Math.hypot(c.position.x - d.x, c.position.z - d.z) < 0.6) c.userData.moves = true;   // the spray mark
+    const r2 = (v) => Math.round(v * 100) / 100;
+    DOORS.set(d, { id: Math.round(wv.x * 10) + "_" + Math.round(wv.z * 10), x: r2(wv.x), y: r2(wv.y), z: r2(wv.z), yaw: Math.round(Math.atan2(-ax.z, ax.x) * 1000) / 1000,
+      w: r2(d.width), oa: Math.round(d.openAngle * 1000) / 1000, open: !!d.open, broken: !!d.broken, boards: Math.max(0, d.boards.length - (d.nailed ? 3 : 0)), m: d.material, saved: false });
+  }
+}
+async function saveDoors() {
+  const out = { doors: [], houses: [] };
+  for (const rec of DOORS.values()) {
+    if (rec.saved) continue;
+    rec.saved = true;
+    const { m, saved, ...r } = rec;
+    r.mat = (await stub(m)).name;
+    out.doors.push(r);
+  }
+  for (const h of HOUSES) {
+    const ids = h.doors.filter((d) => DOORS.has(d)).map((d) => DOORS.get(d).id);
+    if (!ids.length || h.claimed || h.owner) continue;
+    const t = 0.4, edge = h.doors.filter((d) => DOORS.has(d) && (Math.abs(d.x - h.x0) < t || Math.abs(d.x - h.x0 - h.w) < t || Math.abs(d.z - h.z0) < t || Math.abs(d.z - h.z0 - h.d) < t)).map((d) => DOORS.get(d).id);
+    out.houses.push({ x0: Math.round(h.x0 * 100) / 100, z0: Math.round(h.z0 * 100) / 100, w: Math.round(h.w * 100) / 100, d: Math.round(h.d * 100) / 100, label: h.label || "", kind: h.kind || "", doors: ids, edge });
+  }
+  HOUSES.clear();
+  if (out.doors.length || out.houses.length) await post("doors/" + SESSION + "_" + Date.now().toString(36) + ".json", JSON.stringify(out));
+}
 
 // ---- geometry: plain floats (Godot reads no packed vertex data) ----
 const plain = new WeakMap();
@@ -159,6 +203,7 @@ const box3 = new THREE.Box3(), cv3 = new THREE.Vector3(), sv3 = new THREE.Vector
 export function collect(root, skip = new Set()) {
   const tiles = new Map(), add = (k, e) => { let l = tiles.get(k); if (!l) tiles.set(k, (l = [])); l.push(e); };
   root.updateMatrixWorld(true);
+  markDoors();
   skip = new Set(skip);
   for (const c of root.children) { let m = false; c.traverse((q) => { if (q.isSkinnedMesh) m = true; }); if (m) skip.add(c); }   // bodies
   for (const sq of globalThis.game?.outer?.loaded?.values() || []) for (const o of sq.objs) skip.add(o);   // the outer land's own (exported apart)

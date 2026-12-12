@@ -5,14 +5,19 @@
 //   countryside, "h" the home town (rabbits, no deer near the middle), "." nothing lives there.
 // Plots also go to plots.json (farm.gd). The start world first, then each town in turn.
 import { execFileSync } from "node:child_process";
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { restart } from "./chrome.mjs";
 const run = (code) => JSON.parse(execFileSync("node", ["cdp.mjs", "-e", code], { encoding: "utf8", maxBuffer: 1 << 26 }));
+// Big answers go through a file (cdp cuts long ones): the code returns a value, it is posted and read back.
+const big = (code) => {
+  const r = run(`const ex = await import("/export/export.js?v=2"); const v = await (async () => { ${code} })(); if (Array.isArray(v) && v[0] === "ERR") return v; await ex.post("life_tmp.json", JSON.stringify(v)); return 1;`);
+  return r === 1 ? JSON.parse(readFileSync("../../export_out/life_tmp.json", "utf8")) : r;
+};
 console.log(JSON.stringify(await restart()));
 const r2 = "const r2 = (x) => Math.round(x * 100) / 100;";
 const CITY = "const inCity = (x, z) => Math.abs(x + 2063) < 192 && Math.abs(z - 1163) < 162;";
 const out = { barns: [], plots: [], grid: null };
-const w = run(`${r2} ${CITY}
+const w = big(`${r2} ${CITY}
   const G = window.game;
   const barns = G.houses.filter((h) => h.kind === "barn" && !inCity(h.x0, h.z0)).map((h) => [r2(h.x0), r2(h.z0), r2(h.w), r2(h.d)]);
   const plots = G.plots.filter((p) => !inCity(p.x, p.z)).map((p) => [r2(p.x), r2(p.z), p.raised ? 1 : 0]);
@@ -24,7 +29,7 @@ const ids = run(`const L = await import("/src/land.js"); return L.TOWNS.filter((
 for (const id of ids) {
   const heap = run("return performance.memory.usedJSHeapSize / 1e6 | 0;");
   if (heap > 2600) console.log("restart", heap, JSON.stringify(await restart()));
-  const b = run(`${r2} const L = await import("/src/land.js"), W = await import("/src/world.js"), U = await import("/src/unload.js"), C = await import("/src/cars.js");
+  const b = big(`${r2} const L = await import("/src/land.js"), W = await import("/src/world.js"), U = await import("/src/unload.js"), C = await import("/src/cars.js");
     const t = L.TOWNS.find((x) => x.id === ${JSON.stringify(id)}), n0 = C.cars.length;
     let list;
     try { list = U.seeded("town" + t.id, () => W.buildLateTown(t)); } catch (e) { return ["ERR", String(e)]; }
@@ -36,7 +41,7 @@ for (const id of ids) {
   out.barns.push(...b);
   console.log(id, b.length, "barns");
 }
-out.grid = run(`const L = await import("/src/land.js"), S = await import("/src/stream.js"), Wd = await import("/src/world.js"), St = await import("/src/stadium.js");
+out.grid = big(`const L = await import("/src/land.js"), S = await import("/src/stream.js"), Wd = await import("/src/world.js"), St = await import("/src/stadium.js");
   const B = L.BOUNDS, HALF = Wd.HALF, CELL = 20, nx = Math.ceil((B.x1 - B.x0) / CELL), nz = Math.ceil((B.z1 - B.z0) / CELL), rows = [];
   const outside = (x, z) => Math.abs(x) > HALF + 40 || Math.abs(z) > HALF + 40;
   for (let j = 0; j < nz; j++) {

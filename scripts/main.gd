@@ -123,6 +123,12 @@ func _ready() -> void:
 		an.setup(player)
 		if sv.loaded_data.has("animals"):
 			an.load_state(sv.loaded_data.animals)
+		var dr := preload("res://scripts/doors.gd").new()
+		dr.add_to_group("doors")
+		add_child(dr)
+		dr.setup(player)
+		if sv.loaded_data.has("doors"):
+			dr.load_state(sv.loaded_data.doors)
 		var wa := preload("res://scripts/water.gd").new()
 		wa.add_to_group("water")
 		add_child(wa)
