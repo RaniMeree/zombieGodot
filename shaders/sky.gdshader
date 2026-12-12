@@ -27,7 +27,7 @@ void sky() {
 	if (h < 0.0) {
 		col = mix(horizon_color * 0.75, ground_color, clamp(-h * 3.0, 0.0, 1.0));
 	} else {
-		col = mix(horizon_color, top_color * 0.85, pow(clamp(h, 0.0, 1.0), 0.5));
+		col = mix(horizon_color, top_color * 0.85, pow(clamp(h, 0.0, 1.0), 0.35));
 		// the sun: a bright core and a wide glow
 		float s = max(dot(d, LIGHT0_DIRECTION), 0.0);
 		col += LIGHT0_COLOR * LIGHT0_ENERGY * (pow(s, 900.0) * 6.0 + pow(s, 12.0) * 0.18) * light * (1.0 - cover * 0.8);
@@ -37,7 +37,7 @@ void sky() {
 		float n = fbm(uv);
 		float dens = smoothstep(0.68 - cover * 0.4, 0.86 - cover * 0.26, n);
 		float shade = fbm(uv * 1.7 + 4.0);
-		vec3 cloud_lit = mix(horizon_color, vec3(1.0), 0.55) * (0.65 + 0.4 * light);
+		vec3 cloud_lit = mix(horizon_color, vec3(1.0), 0.55) * (0.65 + 0.4 * light) * (1.0 - cover * 0.5);  // rain clouds are dark
 		vec3 cloud_dark = mix(top_color, horizon_color, 0.4) * (0.45 - cover * 0.15);
 		vec3 cc = mix(cloud_dark, cloud_lit, clamp(shade * 1.2 - cover * 0.35, 0.0, 1.0));
 		cc += LIGHT0_COLOR * pow(s, 8.0) * 0.25 * light * (1.0 - cover);  // edges lit near the sun

@@ -182,11 +182,52 @@ func _texture(file) -> Texture2D:
 
 
 ## The real material for a stub (made once, shared).
+## The road (asphalt_02) and pavement (brushed_concrete) pictures: painted with wear and
+## puddles (shaders/street.gdshader). All of them, so the rain can wet them.
+const STREET := {"aa9e3d7e4228a07b.jpg": 0, "79779dfaacf2b841.jpg": 1}
+static var street_mats: Array = []
+
+
+func _street_mat(d: Dictionary, look: int, has_colors: bool) -> ShaderMaterial:
+	var sm := ShaderMaterial.new()
+	sm.shader = preload("res://shaders/street.gdshader")
+	sm.set_shader_parameter("tex", _texture(d.get("map")))
+	var n := _texture(d.get("normal"))
+	sm.set_shader_parameter("has_nrm", n != null)
+	if n:
+		sm.set_shader_parameter("nrm", n)
+	var col := Color(str(d.get("color", "#ffffff")))
+	sm.set_shader_parameter("tint", Vector3(col.r, col.g, col.b))
+	var uv = d.get("uv")
+	if uv is Array and uv.size() >= 4:
+		if uv.size() >= 7 and int(uv[6]) == 1:
+			sm.set_shader_parameter("uv_scale", Vector2(uv[0], -float(uv[1])))
+			sm.set_shader_parameter("uv_offset", Vector2(uv[2], 1.0 - float(uv[3])))
+		else:
+			sm.set_shader_parameter("uv_scale", Vector2(uv[0], uv[1]))
+			sm.set_shader_parameter("uv_offset", Vector2(uv[2], uv[3]))
+	sm.set_shader_parameter("use_vc", has_colors)
+	sm.set_shader_parameter("look", look)
+	street_mats.append(sm)
+	return sm
+
+
+## How wet the streets are (0 dry .. 1 pouring): puddles spread, everything darker and shinier.
+static func set_wet(w: float) -> void:
+	for sm in street_mats:
+		(sm as ShaderMaterial).set_shader_parameter("wet", w)
+
+
 func material(id: String, has_colors: bool) -> Material:
 	var key := id + ("c" if has_colors else "")
 	if mats.has(key):
 		return mats[key]
 	var d: Dictionary = mats_json.get(id, {})
+	var look := STREET.get(str(d.get("map", "")), -1) as int
+	if look >= 0:
+		var sm := _street_mat(d, look, has_colors)
+		mats[key] = sm
+		return sm
 	var m := StandardMaterial3D.new()
 	m.albedo_color = Color(str(d.get("color", "#ffffff")))
 	if str(d.get("map", "")) == "c77b2a512eda1123.jpg":

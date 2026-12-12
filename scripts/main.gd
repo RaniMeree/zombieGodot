@@ -67,6 +67,8 @@ func _ready() -> void:
 			if a.begins_with("--old="):
 				var xz := a.substr(6).split(",")
 				player.position = preload("res://scripts/world_tiles.gd").to_godot(float(xz[0]), float(xz[1])) + Vector3(0, 0.5, 0)
+			if a.begins_with("--yaw="):  # test pictures: which way the survivor faces (degrees)
+				player.yaw = deg_to_rad(float(a.substr(6)))
 			if a.begins_with("--at=") and city.get_meta("spawns", {}).has(a.substr(5)):
 				var sp: Array = city.get_meta("spawns")[a.substr(5)]
 				player.position = sp[0]
@@ -282,6 +284,7 @@ func _ready() -> void:
 
 var sky_mat: ShaderMaterial
 var cloud_drift := 0.0
+var street_wet := -1.0
 
 
 func _environment() -> void:
@@ -302,8 +305,10 @@ func _environment() -> void:
 	env.ssao_radius = 1.2
 	env.ssao_intensity = 2.0
 	env.adjustment_enabled = true
-	env.adjustment_contrast = 1.1
+	env.adjustment_contrast = 1.2
 	env.adjustment_saturation = 1.15
+	env.ssr_enabled = true  # puddles and wet streets mirror the sky and the houses
+	env.ssr_max_steps = 48
 	env.ssil_enabled = true  # light bouncing off walls and ground onto what is near (colour in the shade)
 	env.ssil_intensity = 0.8
 	env.background_mode = Environment.BG_SKY
@@ -392,8 +397,8 @@ func _sky(dt: float) -> void:
 	env.background_color = day_bg.lerp(Color(0.025, 0.03, 0.04), d)
 	if sky_mat:  # the sky darkens with the night and the weather
 		var sk := (1.0 - d) * (0.55 + 0.45 * l)
-		var top := Color(0.02, 0.025, 0.035).lerp(Color(0.38, 0.5, 0.66).lerp(Color(0.42, 0.46, 0.5), 1.0 - l), sk)
-		var hor := Color(0.03, 0.035, 0.045).lerp(Color(0.74, 0.77, 0.8).lerp(Color(0.62, 0.64, 0.66), 1.0 - l), sk)
+		var top := Color(0.02, 0.025, 0.035).lerp(Color(0.16, 0.29, 0.52).lerp(Color(0.34, 0.38, 0.44), 1.0 - l), sk)
+		var hor := Color(0.03, 0.035, 0.045).lerp(Color(0.42, 0.55, 0.72).lerp(Color(0.5, 0.52, 0.55), 1.0 - l), sk)
 		cloud_drift += dt * (0.004 + (1.0 - l) * 0.01)
 		sky_mat.set_shader_parameter("top_color", Vector3(top.r, top.g, top.b))
 		sky_mat.set_shader_parameter("horizon_color", Vector3(hor.r, hor.g, hor.b))
@@ -405,17 +410,23 @@ func _sky(dt: float) -> void:
 	# Day as the browser game lit it: a bright sky light from above (its hemisphere light,
 	# warm-grey ground bounce) and a strong warm sun; grey and flat only when it is overcast.
 	env.ambient_light_color = Color(0.84, 0.88, 0.93).lerp(Color(0.38, 0.42, 0.52), d)
-	env.ambient_light_energy = lerpf(0.95 * (0.6 + 0.4 * l), 0.16, d)
-	env.tonemap_exposure = lerpf(1.15, 1.35, d)
+	env.ambient_light_energy = lerpf(0.72 * (0.6 + 0.4 * l), 0.16, d)  # deeper shade: more contrast, less flat
+	env.tonemap_exposure = lerpf(0.95 + 0.1 * l, 1.35, d)  # a rainy day is a dim one
 	env.glow_intensity = lerpf(0.0, 0.6, d)
-	env.fog_density = lerpf(0.0035 + 0.012 * (1.0 - l), 0.03, d)
-	sun.light_energy = lerpf(2.1 * (0.3 + 0.7 * l), 0.07, d)
+	env.fog_density = lerpf(0.006 + 0.012 * (1.0 - l), 0.03, d)  # haze softens the distance
+	sun.light_energy = lerpf(2.1 * (0.12 + 0.88 * l * l), 0.07, d)  # under rain clouds the sun is weak: soft, faint shadows
 	sun.light_color = Color(1.0, 0.945, 0.86).lerp(Color(0.6, 0.7, 1.0), d)
 	var on := d > 0.35
 	if street_lights.size() > 0 and (street_lights[0] as Light3D).visible != on:
 		for s in street_lights:
 			(s as Light3D).visible = on
 	rain.set_kind(clock.kind)
+	# the streets get wet in the rain (puddles spread, darker and shinier) and dry slowly after
+	var wet_to := 1.0 if clock.kind == "storm" else (0.8 if clock.kind == "rain" else 0.0)
+	if street_wet < 0.0:
+		street_wet = wet_to
+	street_wet = move_toward(street_wet, wet_to, dt * (0.02 if wet_to > street_wet else 0.004)) if dt > 0.0 else wet_to
+	preload("res://scripts/world_tiles.gd").set_wet(street_wet)
 	if zm:
 		zm.night = clock.night
 
