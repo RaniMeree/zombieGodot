@@ -42,6 +42,9 @@ func _ready() -> void:
 		list.append(r)
 	print("Buildings with stairs: ", list.size())
 	_fire_doors()
+	_stadium_walkway()
+	if "--standtest" in OS.get_cmdline_user_args():
+		get_tree().create_timer(25.0).timeout.connect(_stand_test)
 	if test:
 		get_tree().create_timer(12.0).timeout.connect(_test)
 
@@ -500,3 +503,69 @@ func _unhandled_key_input(e: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 	elif menu != null and spot_here().is_empty():
 		_close_menu()
+
+
+## The walkway round the top of the stadium's stands (stadium.js): 2.15 m wide all the
+## way round at 9.05 m, the parapet on the outside, a rail on the inside over the top
+## row of seats. The browser game kept you up there by floor level; here it needs a
+## floor and walls, or you fell through into the stands.
+const STADIUM := Rect2(54.0, -150.0, 98.0, 140.0)
+const WALK_W := 2.15
+const WALK_Y := 9.05
+
+
+func _stadium_walkway() -> void:
+	var has := false
+	for r in list:
+		if str(r.label) == "Stand":
+			has = true
+	if not has:
+		return
+	var body := StaticBody3D.new()
+	body.name = "StadiumWalkway"
+	var x0 := STADIUM.position.x
+	var z0 := STADIUM.position.y
+	var x1 := STADIUM.end.x
+	var z1 := STADIUM.end.y
+	var W := x1 - x0
+	var D := z1 - z0
+	var cx := (x0 + x1) * 0.5
+	var cz := (z0 + z1) * 0.5
+	var w := WALK_W
+	# the floor
+	_box(body, Vector3(cx, WALK_Y - 0.15, z0 + w * 0.5), Vector3(W, 0.3, w))
+	_box(body, Vector3(cx, WALK_Y - 0.15, z1 - w * 0.5), Vector3(W, 0.3, w))
+	_box(body, Vector3(x0 + w * 0.5, WALK_Y - 0.15, cz), Vector3(w, 0.3, D))
+	_box(body, Vector3(x1 - w * 0.5, WALK_Y - 0.15, cz), Vector3(w, 0.3, D))
+	# the rail on the inside (you cannot step off into the seats)
+	_box(body, Vector3(cx, WALK_Y + 0.6, z0 + w + 0.05), Vector3(W - 2.0 * w, 1.2, 0.1))
+	_box(body, Vector3(cx, WALK_Y + 0.6, z1 - w - 0.05), Vector3(W - 2.0 * w, 1.2, 0.1))
+	_box(body, Vector3(x0 + w + 0.05, WALK_Y + 0.6, cz), Vector3(0.1, 1.2, D - 2.0 * w))
+	_box(body, Vector3(x1 - w - 0.05, WALK_Y + 0.6, cz), Vector3(0.1, 1.2, D - 2.0 * w))
+	# the parapet on the outside
+	_box(body, Vector3(cx, WALK_Y + 0.55, z0 + 0.3), Vector3(W, 1.1, 0.6))
+	_box(body, Vector3(cx, WALK_Y + 0.55, z1 - 0.3), Vector3(W, 1.1, 0.6))
+	_box(body, Vector3(x0 + 0.3, WALK_Y + 0.55, cz), Vector3(0.6, 1.1, D))
+	_box(body, Vector3(x1 - 0.3, WALK_Y + 0.55, cz), Vector3(0.6, 1.1, D))
+	add_child(body)
+
+
+## Test hook (--standtest): put on the walkway, walk along it, then try to walk off
+## inwards over the seats and outwards over the parapet; the feet must stay at 9.05 m.
+func _stand_test() -> void:
+	var start := Vector3(70.0, WALK_Y + 0.3, -148.9)
+	player.global_position = world.to_global(start)
+	player.velocity = Vector3.ZERO
+	await get_tree().create_timer(1.0).timeout
+	print("STAND on the walkway: feet at %.2f m" % _here().y)
+	for step in [["along (east)", Vector3(1, 0, 0)], ["inwards over the seats", Vector3(0, 0, 1)], ["outwards over the parapet", Vector3(0, 0, -1)]]:
+		var low := 99.0
+		var t0 := _here()
+		for i in range(60):
+			player.hvel = (step[1] as Vector3) * 4.0
+			player.velocity = Vector3(player.hvel.x, player.velocity.y, player.hvel.z)
+			await get_tree().physics_frame
+			low = minf(low, _here().y)
+		var t1 := _here()
+		print("STAND walking %s: moved %.1f m, lowest feet %.2f m, now at x %.1f z %.1f" % [step[0], Vector2(t1.x - t0.x, t1.z - t0.z).length(), low, t1.x, t1.z])
+	get_tree().quit()
