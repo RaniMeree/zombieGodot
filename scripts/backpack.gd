@@ -325,6 +325,12 @@ func _use(id: String) -> void:
 		close()
 		fm.dig()
 		return
+	if id == "hen":
+		var an := get_tree().get_first_node_in_group("animals")
+		if an:
+			close()
+			an.release_hen()
+			return
 	if fm and id == "soil":
 		close()
 		fm.place_soil()

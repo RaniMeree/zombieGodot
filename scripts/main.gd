@@ -117,6 +117,12 @@ func _ready() -> void:
 		fm.setup(player)
 		if sv.loaded_data.has("plots"):
 			fm.load_state(sv.loaded_data.plots)
+		var an := preload("res://scripts/animals.gd").new()
+		an.add_to_group("animals")
+		add_child(an)
+		an.setup(player)
+		if sv.loaded_data.has("animals"):
+			an.load_state(sv.loaded_data.animals)
 		var hud := preload("res://scripts/hud.gd").new()
 		hud.player = player
 		if "--pose" in args:

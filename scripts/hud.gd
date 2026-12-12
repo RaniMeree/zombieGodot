@@ -175,6 +175,11 @@ func _process(_dt: float) -> void:
 			var fh: String = fmh.hint()
 			if fh != "":
 				prompt.text = fh
+		var anh := get_tree().get_first_node_in_group("animals")
+		if anh and not (bp and bp.visible) and player.alive:
+			var ah: String = anh.hint()
+			if ah != "":
+				prompt.text = ah
 		var crs := get_tree().get_first_node_in_group("cars")
 		if crs and not (bp and bp.visible) and player.alive:
 			var ch: String = crs.hint()

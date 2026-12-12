@@ -864,6 +864,19 @@ func _process(dt: float) -> void:
 				z.last_at = Vector2.INF
 			if z.noise_at != Vector2.INF and z.noise_t <= 0.0:
 				z.noise_at = Vector2.INF
+		elif not z.chasing and _prey(z, dt) != null:
+			# No person near: it goes for an animal and bites at it.
+			var pr: Dictionary = z.prey
+			var dv := Vector2(pr.x - z.position.x, pr.z - z.position.z)
+			var d := maxf(dv.length(), 0.001)
+			mx = dv.x / d
+			mz = dv.y / d
+			speed = 0.0 if d < 0.8 else (1.1 + 1.5 * f) * z.speed_mul * cold_mul
+			z.attacking = d < 1.0
+			z.attack_t -= dt
+			if d < 0.95 and z.attack_t <= 0.0:
+				z.attack_t = 1.1
+				get_tree().get_first_node_in_group("animals").bitten(pr)
 		elif not z.chasing and not z.feed.is_empty():
 			# Going to a body, or eating it: bent over it, tearing at it.
 			var dv := Vector2(z.feed[0] - z.position.x, z.feed[1] - z.position.z)
@@ -936,6 +949,18 @@ func _process(dt: float) -> void:
 			z.drop_body()
 			list.remove_at(i)
 			z.queue_free()  # gone indoors for the day
+
+
+## The animal a zombie is after, looked for every second or so (animals.gd prey).
+func _prey(z, dt: float):
+	z.prey_t -= dt
+	if z.prey != null and (not z.prey.alive or z.prey.node == null):
+		z.prey = null
+	if z.prey_t <= 0.0:
+		z.prey_t = randf_range(0.8, 1.4)
+		var an := get_tree().get_first_node_in_group("animals")
+		z.prey = an.prey(z.position.x, z.position.z) if an and z.lv == 0 else null
+	return z.prey
 
 
 func _crawl(z, dt: float, px: float, pz: float, sense: float, target: bool) -> void:

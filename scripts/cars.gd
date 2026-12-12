@@ -374,10 +374,14 @@ func _physics_process(dt: float) -> void:
 
 ## Run into the dead (cars.js hitZombies): fast: dead; slower: knocked flat.
 func _hit_dead(c: Dictionary) -> void:
+	var f := fwd(c)
+	var an := get_tree().get_first_node_in_group("animals")
+	if an:
+		var gp: Vector3 = world.to_global(Vector3(float(c.x), 0.0, float(c.z)))
+		an.run_over(gp, Vector3(f.x, 0.0, f.y), float(c.L), float(c.W), float(c.speed))
 	var zm := get_tree().get_first_node_in_group("zombies")
 	if zm == null:
 		return
-	var f := fwd(c)
 	var sp := absf(float(c.speed))
 	var pad := 0.3
 	for z in zm.list:
