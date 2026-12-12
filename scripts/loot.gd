@@ -75,6 +75,9 @@ func open(s: Dictionary) -> bool:
 		s.items = {}
 		for id in I.fill(s.kind):
 			s.items[id] = s.items.get(id, 0) + I.pack_size(id)
+		for id in s.get("extra", {}):  # a gun that came back here
+			s.items[id] = int(s.items.get(id, 0)) + int(s.extra[id])
+		s.erase("extra")
 	return true
 
 
@@ -122,6 +125,7 @@ func take_all(s: Dictionary) -> Array:
 
 
 func _put(s: Dictionary, id: String, n: int) -> void:
+	s["touched"] = _now()
 	var v: int = s.items.get(id, 0) + n
 	if v <= 0:
 		s.items.erase(id)
@@ -133,7 +137,7 @@ func _put(s: Dictionary, id: String, n: int) -> void:
 
 ## A pile on the ground at `at` (a dead one's things, what you dropped).
 func add_pile(at: Vector3, label: String, items: Dictionary) -> Dictionary:
-	var s := {"pos": Vector3(at.x, 0.0, at.z), "kind": "pile", "label": label, "items": items, "pile": Node3D.new()}
+	var s := {"pos": Vector3(at.x, 0.0, at.z), "kind": "pile", "label": label, "items": items, "pile": Node3D.new(), "touched": _now()}
 	add_child(s.pile)
 	s.pile.position = s.pos
 	spots.append(s)
@@ -153,8 +157,9 @@ func drop(id: String, n: int) -> void:
 		if p.kind == "pile" and Vector2(p.pos.x - at.x, p.pos.z - at.z).length() < 1.2:
 			s = p
 			break
-	if s.is_empty():
-		s = add_pile(at, "On the ground", {})
+	if s.is_empty():  # a new pile starts with what you drop (an empty one would be cleared at once)
+		add_pile(at, "On the ground", {id: n})
+		return
 	_put(s, id, n)
 
 
@@ -178,3 +183,106 @@ func _draw_pile(s: Dictionary) -> void:
 		s.pile.queue_free()
 		s.pile = null
 		spots.erase(s)
+
+
+# ---------- piles don't stay forever (expire.js) ----------
+# A pile nobody touched (took or added anything) for 15 minutes is cleared. What a
+# lock or a story pickup needs (the crowbar...) stays. A gun is not lost: it goes back
+# into a box somewhere at least 200 m away, 30 to 60 minutes later. The rest is gone.
+
+const PILE_LIFE := 15.0 * 60.0
+var returns: Array = []  # [due, id, n]
+var t_expire := 10.0
+var mission := {}
+
+
+static func _now() -> float:
+	return Time.get_ticks_msec() / 1000.0
+
+
+func touch(s: Dictionary) -> void:
+	s["touched"] = _now()
+
+
+func _mission_items() -> void:
+	var q := get_tree().get_first_node_in_group("quest")
+	if q == null:
+		return
+	for r in q.locks + q.picks:
+		if r.has("tool"):
+			mission[str(r.tool)] = true
+		for n in r.get("needs", []):
+			mission[str(n)] = true
+
+
+func _process(dt: float) -> void:
+	t_expire -= dt
+	if t_expire > 0.0:
+		return
+	t_expire = 10.0
+	if mission.is_empty():
+		_mission_items()
+	var now := _now()
+	for s in spots.duplicate():
+		if s.kind != "pile" or s.pile == null or now - float(s.get("touched", now)) < PILE_LIFE:
+			continue
+		for id in s.items.keys():
+			if mission.has(id):
+				continue
+			if I.item(id).has("gun") and not str(id).begins_with("dev"):
+				returns.append([now + randf_range(1800.0, 3600.0), id, int(s.items[id])])
+			s.items.erase(id)
+		s["touched"] = now
+		_draw_pile(s)
+	for r in returns.duplicate():
+		if now >= float(r[0]):
+			returns.erase(r)
+			_return_gun(str(r[1]), int(r[2]))
+
+
+func _return_gun(id: String, n: int) -> void:
+	var g: Vector3 = player.global_position
+	var far: Array = []
+	for s in spots:
+		if s.kind != "pile" and s.kind != "bed" and s.kind != "trunk" and Vector2(s.pos.x - g.x, s.pos.z - g.z).length() > 200.0:
+			far.append(s)
+	for k in grid:
+		if far.size() > 40:
+			break
+		for s in grid[k]:
+			if Vector2(s.pos.x - g.x, s.pos.z - g.z).length() > 200.0:
+				far.append(s)
+	if far.is_empty():
+		returns.append([_now() + 600.0, id, n])
+		return
+	var s: Dictionary = far[randi() % far.size()]
+	if s.items is Dictionary:
+		s.items[id] = int(s.items.get(id, 0)) + n
+	else:  # not searched yet: it is in there when someone first looks
+		if not s.has("extra"):
+			s["extra"] = {}
+		s.extra[id] = int(s.extra.get(id, 0)) + n
+
+
+func _ready() -> void:
+	if "--expire" in OS.get_cmdline_user_args():
+		get_tree().create_timer(8.0).timeout.connect(_test_expire)
+
+
+func _test_expire() -> void:
+	for id in ["pistol", "crowbar", "water"]:
+		player.inv.give(id)
+		drop(id, 1)
+	var pile: Dictionary = {}
+	for s in spots:
+		if s.kind == "pile":
+			pile = s
+	print("EXPIRE pile before: ", pile.items.keys())
+	pile.touched = _now() - PILE_LIFE - 1.0
+	t_expire = 0.0
+	await get_tree().create_timer(0.5).timeout
+	print("EXPIRE pile after: ", pile.items.keys(), "  guns on their way back: ", returns.size())
+	returns[0][0] = 0.0
+	t_expire = 0.0
+	await get_tree().create_timer(0.5).timeout
+	print("EXPIRE returned: ", returns.is_empty())
