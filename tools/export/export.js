@@ -73,20 +73,24 @@ export const MATS = {};
 const stubs = new Map();
 async function stub(m) {
   if (stubs.has(m)) return stubs.get(m);
-  const id = "m" + Object.keys(MATS).length;
   const c = m.color ? "#" + m.color.getHexString() : "#ffffff";
-  MATS[id] = {
+  const d = {
     type: m.type, color: c, map: await picture(m.map), uv: uvOf(m.map), normal: await picture(m.normalMap),
     emissive: m.emissive ? "#" + m.emissive.getHexString() : null, ei: m.emissiveIntensity ?? 1, emap: await picture(m.emissiveMap),
     alpha: await picture(m.alphaMap), transparent: !!m.transparent, opacity: m.opacity, alphaTest: m.alphaTest || 0, side: m.side,
     vc: !!m.vertexColors, rough: m.roughness ?? (m.type === "MeshPhongMaterial" ? 0.6 : 1), metal: m.metalness ?? 0, flat: !!m.flatShading,
     shader: m.isShaderMaterial ? true : undefined, fog: m.fog, depthWrite: m.depthWrite, name: m.name || undefined,
   };
+  // Named by what it is (a hash of its settings), so every export session agrees on the names.
+  const id = "m" + (await hash(new TextEncoder().encode(JSON.stringify(d))));
+  MATS[id] = d;
   const s = new THREE.MeshBasicMaterial({ name: id });
   stubs.set(m, s);
   return s;
 }
-export async function saveMats() { await post("mats.json", JSON.stringify(MATS)); }
+// Each session writes its own table (mats/<session>.json); Godot reads them all.
+const SESSION = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+export async function saveMats() { await post("mats/" + SESSION + ".json", JSON.stringify(MATS)); }
 
 // ---- geometry: plain floats (Godot reads no packed vertex data) ----
 const plain = new WeakMap();

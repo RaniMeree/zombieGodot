@@ -4,12 +4,15 @@
 // marker file (export_out/done_<ID>) exists is skipped.
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
+import { restart } from "./chrome.mjs";
 const run = (code) => JSON.parse(execFileSync("node", ["cdp.mjs", "-e", code], { encoding: "utf8", maxBuffer: 1 << 24 }));
-run(`globalThis.frontOf ||= () => {}; return 1;`);   // the browser game has a bug (towns.js buildFernley calls frontOf, defined only inside the Mining Town's builder): Fernley's shop-front trim is left out
+run(`globalThis.frontOf ||= () => {}; globalThis.budget ||= { out: { n: 15, drive: 4 }, park: { n: 35, drive: 6 } }; globalThis.pool ??= null; return 1;`);   // and Millbrook (towns.js buildMillbrook) uses `budget`, defined only in the City builder   // the browser game has a bug (towns.js buildFernley calls frontOf, defined only inside the Mining Town's builder): Fernley's shop-front trim is left out
 const ids = run(`const L = await import("/src/land.js"); return [...L.TOWNS.filter((t) => t.late && t.id !== "B").map((t) => t.id), ...L.PLACES.map((p) => p.id)];`);
 console.log("to export:", ids.join(" "));
 for (const id of ids) {
   if (existsSync(`../../export_out/done_${id}`)) continue;
+  const heap = run("return performance.memory.usedJSHeapSize / 1e6 | 0;");
+  if (heap > 2600) console.log("restarting Chrome (heap " + heap + " MB)", JSON.stringify(await restart()));
   const t0 = Date.now();
   const b = run(`
     const L = await import("/src/land.js"), W = await import("/src/world.js"), U = await import("/src/unload.js"), ex = await import("/export/export.js?v=2");

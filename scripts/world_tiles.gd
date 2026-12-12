@@ -27,9 +27,11 @@ var player: Node3D
 
 
 func _ready() -> void:
-	var f := FileAccess.open(DIR + "mats.json", FileAccess.READ)
-	if f:
-		mats_json = JSON.parse_string(f.get_as_text())
+	# The material tables: one per export session (export_out/mats/*.json), names are hashes.
+	for file in DirAccess.get_files_at(DIR + "mats"):
+		var part = JSON.parse_string(FileAccess.get_file_as_string(DIR + "mats/" + file))
+		if part is Dictionary:
+			mats_json.merge(part)
 	for file in DirAccess.get_files_at(DIR):
 		var base := file.get_basename()
 		if file.ends_with(".boxes.json"):
@@ -56,7 +58,12 @@ func _ready() -> void:
 	pm.size = Vector2(9000.0, 6200.0)
 	fill.mesh = pm
 	fill.position = Vector3(-600.0, -0.03, -245.0)
-	var gm := (material("m61", false) as StandardMaterial3D).duplicate() as StandardMaterial3D
+	var grass := ""
+	for id in mats_json:
+		if str(mats_json[id].get("color", "")) == "#a8c070" and mats_json[id].get("map") != null:
+			grass = id
+			break
+	var gm := (material(grass, false) as StandardMaterial3D).duplicate() as StandardMaterial3D
 	gm.uv1_triplanar = true
 	gm.uv1_world_triplanar = true
 	gm.uv1_scale = Vector3(0.25, 0.25, 0.25)
@@ -349,9 +356,74 @@ func _boxes(name: String) -> StaticBody3D:
 	return body
 
 
+## The countryside's shared shapes (okinds.gltf, one mesh per kind, in the
+## order of okinds.json), made once: kind -> [Mesh, [material per surface]].
+var kinds := {}
+var kinds_tried := false
+
+
+func _kinds() -> Dictionary:
+	if kinds_tried:
+		return kinds
+	kinds_tried = true
+	var order = JSON.parse_string(FileAccess.get_file_as_string(DIR + "okinds.json")) if FileAccess.file_exists(DIR + "okinds.json") else null
+	if not order is Array:
+		return kinds
+	var doc := GLTFDocument.new()
+	var st := GLTFState.new()
+	if doc.append_from_file(ProjectSettings.globalize_path(DIR + "okinds.gltf"), st) != OK:
+		return kinds
+	var src := doc.generate_scene(st) as Node3D
+	var list := src.find_children("*", "MeshInstance3D", true, false)
+	for i in range(mini(list.size(), order.size())):
+		var m := list[i] as MeshInstance3D
+		var ms: Array = []
+		for s in range(m.mesh.get_surface_count()):
+			var stub := m.mesh.surface_get_material(s)
+			var mat := material(stub.resource_name if stub else "", false).duplicate() as StandardMaterial3D
+			mat.vertex_color_use_as_albedo = true  # the instance colours (leaf shades, rock tones)
+			mat.vertex_color_is_srgb = false
+			ms.append(mat)
+			m.mesh.surface_set_material(s, mat)
+		kinds[order[i]] = [m.mesh, ms]
+	src.free()
+	return kinds
+
+
+## The countryside in a square: trees, bushes, rocks, fields as MultiMeshes.
+func _instances(key: String) -> Node3D:
+	var path := DIR + "o_" + key + ".inst.json"
+	if not FileAccess.file_exists(path):
+		return null
+	var d = JSON.parse_string(FileAccess.get_file_as_string(path))
+	if not d is Dictionary:
+		return null
+	lock.lock()
+	var ks := _kinds()
+	lock.unlock()
+	var root := Node3D.new()
+	for kind in d:
+		if not ks.has(kind):
+			continue
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_colors = true
+		mm.mesh = ks[kind][0]
+		mm.instance_count = int(d[kind][0])
+		mm.buffer = Marshalls.base64_to_raw(str(d[kind][1])).to_float32_array()
+		var mi := MultiMeshInstance3D.new()
+		mi.multimesh = mm
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(mi)
+	return root
+
+
 func _work(key: String) -> void:
 	var holder := Node3D.new()
 	holder.name = "T" + key
+	var inst := _instances(key)
+	if inst:
+		holder.add_child(inst)
 	for s in sets.get(key, []):
 		var n := _load("%s_%s" % [s, key])
 		if n:

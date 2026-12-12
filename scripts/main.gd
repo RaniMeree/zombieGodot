@@ -92,7 +92,7 @@ func _ready() -> void:
 		if "--nettest" in args:
 			add_child(preload("res://scripts/net_test.gd").new())
 		# The rest of the browser game's world round the City (exported squares, loaded as you go).
-		if not "--noworld" in args and FileAccess.file_exists("res://export_out/mats.json"):
+		if not "--noworld" in args and DirAccess.dir_exists_absolute("res://export_out/mats"):
 			var wt := preload("res://scripts/world_tiles.gd").new()
 			wt.name = "World"
 			wt.player = player

@@ -10,6 +10,8 @@ const REACH := 2.2
 
 var player
 var spots: Array = []  # {"pos", "kind", "label", "items" (null until searched), "pile" (node or null)}
+var grid := {}  # Vector2i (8 m cells) -> [spots]: the old world's places (export_out/containers.json)
+const GCELL := 8.0
 
 
 func setup(city: Node, p) -> void:
@@ -18,14 +20,45 @@ func setup(city: Node, p) -> void:
 		if c[1] == "bed":
 			continue  # beds are for sleeping (survival.gd)
 		spots.append({"pos": c[0], "kind": c[1], "label": c[2], "items": null, "pile": null})
-	print("Places to search: %d" % spots.size())
+	var n := _world_spots()
+	print("Places to search: %d in the City, %d in the rest of the world" % [spots.size(), n])
+
+
+## The browser game's places to search out in the world (its loot.js
+## containers: [x, z, floor, kind, label], old-world metres), ground floors.
+func _world_spots() -> int:
+	var path := "res://export_out/containers.json"
+	if not FileAccess.file_exists(path) or get_parent().get_node_or_null("World") == null:
+		return 0
+	var list = JSON.parse_string(FileAccess.get_file_as_string(path))
+	if not list is Array:
+		return 0
+	var WT = preload("res://scripts/world_tiles.gd")
+	var n := 0
+	for c in list:
+		if int(c[2]) != 0 or WT.in_city(float(c[0]), float(c[1]), 4.0):
+			continue
+		var p: Vector3 = WT.to_godot(float(c[0]), float(c[1]))
+		var k := Vector2i(floori(p.x / GCELL), floori(p.z / GCELL))
+		if not grid.has(k):
+			grid[k] = []
+		grid[k].append({"pos": p, "kind": str(c[3]), "label": str(c[4]), "items": null, "pile": null})
+		n += 1
+	return n
 
 
 ## The nearest place or pile within reach of `at`, or {}.
 func nearest(at: Vector3, reach := REACH) -> Dictionary:
 	var best := {}
 	var bd := reach
-	for s in spots:
+	var near: Array = spots
+	if not grid.is_empty():
+		near = spots.duplicate()
+		var k := Vector2i(floori(at.x / GCELL), floori(at.z / GCELL))
+		for dj in range(-1, 2):
+			for di in range(-1, 2):
+				near.append_array(grid.get(k + Vector2i(di, dj), []))
+	for s in near:
 		var d: float = Vector2(s.pos.x - at.x, s.pos.z - at.z).length()
 		if d < bd and s.kind != "bed" and (s.items == null or not s.items.is_empty() or s.pile == null):
 			bd = d

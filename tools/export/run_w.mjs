@@ -1,9 +1,12 @@
 // Exports set "w" (the world as it starts) tile by tile, in calls of ~90 s, resuming where it stopped.
 import { execFileSync } from "node:child_process";
+import { restart } from "./chrome.mjs";
+console.log(JSON.stringify(await restart()));
 const step = `
 const ex = await import("/export/export.js?v=2");
 if (!globalThis.EXPW) {
-  const tiles = globalThis.TILES || ex.collect(game.outer.scene);
+  ex.uncull(); await new Promise((r) => setTimeout(r, 8000));   // everything back in the scene (a few slowed frames)
+  const tiles = ex.collect(game.outer.scene);
   const bt = ex.boxTiles(ex.boxes);
   const keys = [...new Set([...tiles.keys(), ...bt.keys()])].sort();
   globalThis.EXPW = { tiles, bt, keys, i: 0, meshes: 0 };
