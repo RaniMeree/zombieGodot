@@ -91,6 +91,10 @@ func _ready() -> void:
 		soc.net = net
 		soc.add_to_group("social")
 		add_child(soc)
+		var btl := preload("res://scripts/bottles.gd").new()
+		btl.add_to_group("bottles")
+		add_child(btl)
+		btl.setup(player)
 		var shr := preload("res://scripts/share.gd").new()
 		add_child(shr)
 		shr.setup(net, player)

@@ -33,5 +33,7 @@ http.createServer((req, res) => {
   const file = path.join(game, rel === "/" ? "index.html" : rel);
   if (!file.startsWith(game) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) { res.writeHead(404); return res.end("not found"); }
   res.writeHead(200, { "Content-Type": types[path.extname(file)] || "application/octet-stream", "Cache-Control": "no-store" });
+  // The bottles' own list is private to bottles.js: let the export page read it (served copy only; the file is untouched).
+  if (rel === "/src/bottles.js") return res.end(fs.readFileSync(file, "utf8") + "\nglobalThis.__bottles = all;\n");
   fs.createReadStream(file).pipe(res);
 }).listen(8097, "127.0.0.1", () => console.log("export server on http://127.0.0.1:8097"));

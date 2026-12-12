@@ -303,6 +303,12 @@ func _melee_land() -> void:
 				net.send({"t": "pvp", "to": oid, "dmg": roundi(15.0 * m.dmg), "w": "melee"})
 				o.hit_t = 0.45
 				hits += 1
+	if hits == 0:  # a swing that meets no one smashes the bottles in front of you (up to 3: a bat along a shelf)
+		var bt := get_tree().get_first_node_in_group("bottles")
+		if bt:
+			var ks: Array = bt.in_swing(from, fwd, m.reach + 0.2)
+			for k in ks:
+				bt.smash(k, fwd * 0.6, 1.0)
 	if hits > 0:
 		player.skills.gain("strength", hits)
 		_make_noise(from, 8.0)
@@ -373,6 +379,10 @@ func _fire(g: Dictionary, aiming: bool) -> void:
 		var r := get_world_3d().direct_space_state.intersect_ray(q)
 		var hit_at := end
 		var wall_d: float = g.range if r.is_empty() else start.distance_to(r.position)
+		var bt := get_tree().get_first_node_in_group("bottles")
+		if bt:  # bottles in the bullet's way burst (it goes on through: up to 2)
+			for bh in bt.on_ray(start, dir, wall_d):
+				bt.smash(bh[1], dir, 1.0 / (1.0 + pow(bh[0] / 10.0, 2.0)))
 		if _shoot_players(start, dir, wall_d, g):
 			r = {}
 			hit_at = start + dir * wall_d
