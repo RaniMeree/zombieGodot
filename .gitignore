@@ -4,3 +4,5 @@ shots/
 *.tmp
 server/world.json
 export_out/
+downloads_raw/
+tools/assets/node_modules/

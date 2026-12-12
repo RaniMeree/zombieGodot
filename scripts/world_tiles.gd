@@ -31,6 +31,14 @@ var player: Node3D
 
 func _ready() -> void:
 	load_mats()
+	# The real models are loaded here, on the main thread: loading them inside the tile
+	# threads waits on the renderer and stalls the squares round you.
+	for r in REAL.values():
+		real_mesh(r[0], r[2])
+	leaves()
+	fronds()
+	bark()
+	_kinds()  # the countryside shapes too: making them reads meshes back from the renderer
 	for file in DirAccess.get_files_at(DIR):
 		var base := file.get_basename()
 		if file.ends_with(".inst.json") and file.begins_with("i"):  # a town's repeated things (run_inst.mjs)
@@ -488,7 +496,32 @@ func _kinds_from(base: String) -> Dictionary:
 	var list := src.find_children("*", "MeshInstance3D", true, false)
 	for i in range(mini(list.size(), order.size())):
 		var m := list[i] as MeshInstance3D
-		if SMOOTH_KINDS.has(str(order[i])):
+		var kind := str(order[i])
+		if kind == "leaf" and leaves() != null:
+			for s in range(m.mesh.get_surface_count()):
+				m.mesh.surface_set_material(s, leaves())
+			out[order[i]] = [m.mesh, [leaves()]]
+			continue
+		if kind == "needle" and fronds() != null:
+			for s in range(m.mesh.get_surface_count()):
+				m.mesh.surface_set_material(s, fronds())
+			out[order[i]] = [m.mesh, [fronds()]]
+			continue
+		if (kind == "trunk" or kind == "stick") and bark() != null:
+			var tm := _smoothed(m.mesh)
+			for s in range(tm.get_surface_count()):
+				tm.surface_set_material(s, bark())
+			out[order[i]] = [tm, [bark()]]
+			continue
+		if REAL.has(kind) or kind.begins_with("crown") or kind.begins_with("cone"):
+			var real := _real_kind(kind, m.mesh.get_aabb())
+			if real != null:
+				var rms: Array = []
+				for s in range(real.get_surface_count()):
+					rms.append(real.surface_get_material(s))
+				out[order[i]] = [real, rms]
+				continue
+		if SMOOTH_KINDS.has(kind):
 			m.mesh = _smoothed(m.mesh)
 		var ms: Array = []
 		for s in range(m.mesh.get_surface_count()):
@@ -501,6 +534,300 @@ func _kinds_from(base: String) -> Dictionary:
 			m.mesh.surface_set_material(s, mat)
 		out[order[i]] = [m.mesh, ms]
 	src.free()
+	return out
+
+
+## Real models (Poly Haven, CC0; tools/assets/prep.mjs makes them game-sized) in
+## place of the browser game's plain shapes: [file in assets/nature, tinted by the
+## instance colour]. Tree crowns are built from cards of real leaves round a core.
+## [file, tinted, cluster]: cluster puts a set's variants (Poly Haven ships them in a
+## row) round one centre, turned, so a bush or a tuft is full from every side.
+const REAL := {"rock": ["rock_07", false, false], "lump": ["shrub_03", true, true], "tuft": ["grass_medium_02", true, true]}
+const NATURE := "res://assets/nature/"
+static var real_cache := {}
+static var real_lock := Mutex.new()
+
+
+## A model from assets/nature as one mesh (its parts moved into place), cached.
+static func real_mesh(file: String, cluster := false) -> ArrayMesh:
+	real_lock.lock()
+	var ck := file + ("#c" if cluster else "")
+	if real_cache.has(ck):
+		real_lock.unlock()
+		return real_cache[ck]
+	var out: ArrayMesh = null
+	var doc := GLTFDocument.new()
+	var st := GLTFState.new()
+	if doc.append_from_file(ProjectSettings.globalize_path(NATURE + file + ".glb"), st) == OK:
+		var root := doc.generate_scene(st) as Node3D
+		out = ArrayMesh.new()
+		var parts := root.find_children("*", "MeshInstance3D", true, false)
+		for pi in range(parts.size()):
+			var m := parts[pi] as MeshInstance3D
+			var xf := _xf_in(root, m)
+			if cluster and parts.size() > 1:
+				var ang := TAU * pi / parts.size()
+				xf.origin = Vector3.ZERO
+				xf = Transform3D(Basis(Vector3.UP, ang), Vector3(cos(ang), 0, sin(ang)) * 0.06) * xf
+			for sidx in range(m.mesh.get_surface_count()):
+				var stl := SurfaceTool.new()
+				stl.create_from(m.mesh, sidx)
+				var arr := stl.commit_to_arrays()
+				var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+				var nrm = arr[Mesh.ARRAY_NORMAL]
+				for k in range(v.size()):
+					v[k] = xf * v[k]
+					if nrm != null:
+						nrm[k] = (xf.basis * (nrm[k] as Vector3)).normalized()
+				arr[Mesh.ARRAY_VERTEX] = v
+				if nrm != null:
+					arr[Mesh.ARRAY_NORMAL] = nrm
+				out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+				out.surface_set_material(out.get_surface_count() - 1, m.get_active_material(sidx))
+		root.free()
+	real_cache[ck] = out
+	real_lock.unlock()
+	return out
+
+
+static func _xf_in(root: Node3D, n: Node3D) -> Transform3D:
+	var xf := Transform3D.IDENTITY
+	var p: Node = n
+	while p != null and p != root:
+		xf = (p as Node3D).transform * xf
+		p = p.get_parent()
+	return xf
+
+
+## The same mesh moved and scaled into a box (the plain shape's box, so the browser
+## game's instance sizes still hold).
+static func fit(mesh: ArrayMesh, box: AABB) -> ArrayMesh:
+	var a := mesh.get_aabb()
+	var k := Vector3(box.size.x / maxf(a.size.x, 1e-4), box.size.y / maxf(a.size.y, 1e-4), box.size.z / maxf(a.size.z, 1e-4))
+	var out := ArrayMesh.new()
+	for sidx in range(mesh.get_surface_count()):
+		var arr := mesh.surface_get_arrays(sidx)
+		var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+		var nrm = arr[Mesh.ARRAY_NORMAL]
+		for i in range(v.size()):
+			v[i] = box.position + (v[i] - a.position) * k
+			if nrm != null:
+				nrm[i] = ((nrm[i] as Vector3) / k).normalized()
+		arr[Mesh.ARRAY_VERTEX] = v
+		if nrm != null:
+			arr[Mesh.ARRAY_NORMAL] = nrm
+		arr[Mesh.ARRAY_TANGENT] = null
+		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+		out.surface_set_material(sidx, mesh.surface_get_material(sidx))
+	return out
+
+
+## Leaves (shrub_04's leaf sheet, alpha cut): lit from both sides, tinted by the instance.
+static var leaf_mat: StandardMaterial3D = null
+
+
+static func leaves() -> StandardMaterial3D:
+	if leaf_mat == null:
+		var sh := real_mesh("shrub_04")
+		if sh == null:
+			return null
+		var src := sh.surface_get_material(0) as StandardMaterial3D
+		leaf_mat = src.duplicate() as StandardMaterial3D
+		leaf_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+		leaf_mat.alpha_scissor_threshold = 0.5
+		leaf_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		leaf_mat.vertex_color_use_as_albedo = true
+		leaf_mat.vertex_color_is_srgb = false
+		leaf_mat.albedo_color = Color(1.9, 1.9, 1.7)
+		leaf_mat.backlight_enabled = true  # light through the leaves from behind, not black
+		leaf_mat.backlight = Color(0.35, 0.4, 0.25)
+		leaf_mat.roughness = 0.85
+	return leaf_mat
+
+
+## A tree crown as a game draws one: a dark core and cards of leaves all round it,
+## each card's light bent like the round crown's (soft, not faceted).
+static func crown_mesh(box: AABB, seed_i: int) -> ArrayMesh:
+	var lm := leaves()
+	if lm == null:
+		return null
+	var c := box.get_center()
+	var r := box.size * 0.5
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7 + seed_i
+	var n := 34
+	for i in range(n):
+		# spread over the sphere (golden spiral), a little jitter
+		var y := 1.0 - 2.0 * (i + 0.5) / n
+		var rr := sqrt(1.0 - y * y)
+		var th := i * 2.39996 + rng.randf() * 0.4
+		var dir := Vector3(cos(th) * rr, y, sin(th) * rr).normalized()
+		var at := c + dir * r * rng.randf_range(0.55, 0.85)
+		var up := Vector3.UP if absf(dir.y) < 0.9 else Vector3.RIGHT
+		var t1 := dir.cross(up).normalized().rotated(dir, rng.randf() * TAU)
+		var t2 := dir.cross(t1).normalized()
+		var sz := r.length() * rng.randf_range(0.5, 0.7)
+		var corners := [at + (-t1 - t2) * sz, at + (t1 - t2) * sz, at + (t1 + t2) * sz, at + (-t1 + t2) * sz]
+		# the left two thirds of the sheet are loose leaves (the right third is the twig, solid)
+		var u0 := rng.randf_range(0.0, 0.3)
+		var uvs := [Vector2(u0, 1), Vector2(u0 + 0.36, 1), Vector2(u0 + 0.36, 0), Vector2(u0, 0)]
+		for k in [0, 1, 2, 0, 2, 3]:
+			var p: Vector3 = corners[k]
+			st.set_normal(((p - c) / r).normalized())
+			st.set_uv(uvs[k])
+			st.add_vertex(p)
+	st.set_material(lm)
+	var out := st.commit()
+	# the core: the same round shape, smaller, so you never see through to the sky
+	var core := SphereMesh.new()
+	core.radius = 0.5
+	core.height = 1.0
+	core.radial_segments = 12
+	core.rings = 6
+	var carr := core.get_mesh_arrays()
+	var cv: PackedVector3Array = carr[Mesh.ARRAY_VERTEX]
+	for i in range(cv.size()):
+		cv[i] = c + cv[i] * r * 2.0 * 0.62
+	carr[Mesh.ARRAY_VERTEX] = cv
+	carr[Mesh.ARRAY_TANGENT] = null
+	out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, carr)
+	var cm := StandardMaterial3D.new()
+	cm.albedo_color = Color(0.55, 0.6, 0.45)
+	cm.vertex_color_use_as_albedo = true
+	cm.vertex_color_is_srgb = false
+	cm.roughness = 1.0
+	out.surface_set_material(1, cm)
+	return out
+
+
+## Fir fronds (fern_02's sheet): fir layers and the needle cards.
+static var frond_mat: StandardMaterial3D = null
+
+
+static func fronds() -> StandardMaterial3D:
+	if frond_mat == null:
+		var img := Image.load_from_file(ProjectSettings.globalize_path(NATURE + "tex/fern.png"))
+		if img == null:
+			return null
+		img.generate_mipmaps()
+		frond_mat = StandardMaterial3D.new()
+		frond_mat.albedo_texture = ImageTexture.create_from_image(img)
+		frond_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+		frond_mat.alpha_scissor_threshold = 0.45
+		frond_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		frond_mat.vertex_color_use_as_albedo = true
+		frond_mat.vertex_color_is_srgb = false
+		frond_mat.albedo_color = Color(2.3, 2.4, 2.1)
+		frond_mat.backlight_enabled = true
+		frond_mat.backlight = Color(0.25, 0.35, 0.2)
+		frond_mat.roughness = 0.9
+	return frond_mat
+
+
+## Bark (bark_brown_02, CC0) for trunks and branches, tinted by the instance (birch white).
+static var bark_mat: StandardMaterial3D = null
+
+
+static func bark() -> StandardMaterial3D:
+	if bark_mat == null:
+		var tex := func(f: String) -> Texture2D:
+			var img := Image.load_from_file(ProjectSettings.globalize_path(NATURE + "tex/" + f))
+			if img == null:
+				return null
+			img.generate_mipmaps()
+			return ImageTexture.create_from_image(img)
+		bark_mat = StandardMaterial3D.new()
+		bark_mat.albedo_texture = tex.call("bark_diff.jpg")
+		bark_mat.normal_enabled = true
+		bark_mat.normal_texture = tex.call("bark_nor.jpg")
+		bark_mat.normal_scale = 1.2
+		bark_mat.roughness_texture = tex.call("bark_rough.jpg")
+		bark_mat.vertex_color_use_as_albedo = true
+		bark_mat.vertex_color_is_srgb = false
+		bark_mat.albedo_color = Color(3.0, 2.8, 2.6)
+		bark_mat.uv1_scale = Vector3(2.0, 3.0, 1.0)
+	return bark_mat
+
+
+## A fir's layer of branches: fronds from the trunk out and down to the layer's rim,
+## two rings of them, round a dark core.
+static func cone_mesh(box: AABB, seed_i: int) -> ArrayMesh:
+	var fm := fronds()
+	if fm == null:
+		return null
+	var c := box.get_center()
+	var top := box.end.y
+	var bot := box.position.y
+	var rad := Vector2(box.size.x, box.size.z) * 0.5
+	var h := top - bot
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 11 + seed_i
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var fr := [[0.065, 0.2], [0.33, 0.46], [0.54, 0.66], [0.73, 0.83]]  # the fronds' columns in the sheet
+	for ring in range(2):
+		var n := 14 if ring == 0 else 10
+		for i in range(n):
+			var a := TAU * (i + 0.5 * ring + rng.randf() * 0.3) / n
+			var out := Vector3(cos(a) * rad.x, 0, sin(a) * rad.y) * (1.0 if ring == 0 else 0.7)
+			var p0 := Vector3(c.x, top - h * (0.05 + 0.25 * ring), c.z)
+			var p1 := Vector3(c.x, bot + h * (0.05 + 0.2 * ring), c.z) + out
+			var side := Vector3(-sin(a), 0, cos(a)) * out.length() * 0.38
+			var col: Array = fr[rng.randi() % fr.size()]
+			var nrm := (out.normalized() + Vector3.UP * 1.2).normalized()
+			var quad := [[p0 - side * 0.3, Vector2(col[0], 0.78)], [p0 + side * 0.3, Vector2(col[1], 0.78)], [p1 + side, Vector2(col[1], 0.04)], [p1 - side, Vector2(col[0], 0.04)]]
+			for k in [0, 1, 2, 0, 2, 3]:
+				st.set_normal(nrm)
+				st.set_uv(quad[k][1])
+				st.add_vertex(quad[k][0])
+	st.set_material(fm)
+	var out_m := st.commit()
+	var core := CylinderMesh.new()
+	core.top_radius = 0.0
+	core.bottom_radius = 0.5
+	core.height = 1.0
+	core.radial_segments = 10
+	core.rings = 1
+	var carr := core.get_mesh_arrays()
+	var cv: PackedVector3Array = carr[Mesh.ARRAY_VERTEX]
+	for i in range(cv.size()):
+		cv[i] = Vector3(c.x + cv[i].x * rad.x * 1.2, bot + h * 0.15 + (cv[i].y + 0.5) * h * 0.8, c.z + cv[i].z * rad.y * 1.2)
+	carr[Mesh.ARRAY_VERTEX] = cv
+	carr[Mesh.ARRAY_TANGENT] = null
+	out_m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, carr)
+	var cm := StandardMaterial3D.new()
+	cm.albedo_color = Color(0.4, 0.5, 0.35)
+	cm.vertex_color_use_as_albedo = true
+	cm.vertex_color_is_srgb = false
+	cm.roughness = 1.0
+	out_m.surface_set_material(1, cm)
+	return out_m
+
+
+func _real_kind(kind: String, box: AABB) -> ArrayMesh:
+	if kind.begins_with("crown"):
+		return crown_mesh(box, kind.hash() & 255)
+	if kind.begins_with("cone"):
+		return cone_mesh(box, kind.hash() & 255)
+	if kind == "leaf":
+		return null  # the plain leaf cards keep theirs (set below)
+	var r: Array = REAL[kind]
+	var m := real_mesh(r[0], bool(r[2]))
+	if m == null:
+		return null
+	var out := fit(m, box)
+	for sidx in range(out.get_surface_count()):
+		var mat := (out.surface_get_material(sidx) as StandardMaterial3D).duplicate() as StandardMaterial3D
+		if bool(r[1]):
+			mat.vertex_color_use_as_albedo = true
+			mat.vertex_color_is_srgb = false
+			mat.albedo_color = Color(1.8, 1.8, 1.6)
+			mat.backlight_enabled = true
+			mat.backlight = Color(0.3, 0.35, 0.2)
+			mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		out.surface_set_material(sidx, mat)
 	return out
 
 
@@ -520,9 +847,13 @@ func _smoothed(mesh: Mesh) -> Mesh:
 		var st := SurfaceTool.new()
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
 		var n := (idx as PackedInt32Array).size() if idx != null and (idx as PackedInt32Array).size() > 0 else v.size()
+		var uvs = arr[Mesh.ARRAY_TEX_UV]
+		var has_idx: bool = idx != null and (idx as PackedInt32Array).size() > 0
 		for k in range(n):
-			var p: Vector3 = v[idx[k]] if idx != null and (idx as PackedInt32Array).size() > 0 else v[k]
-			st.add_vertex(p.snapped(Vector3.ONE * 0.0005))  # same corner, same point
+			var j: int = idx[k] if has_idx else k
+			if uvs != null and (uvs as PackedVector2Array).size() > j:
+				st.set_uv((uvs as PackedVector2Array)[j])
+			st.add_vertex(v[j].snapped(Vector3.ONE * 0.0005))  # same corner, same point
 		st.index()
 		st.generate_normals()
 		st.commit(out)
@@ -561,7 +892,7 @@ func _instances(key: String, iset := "") -> Node3D:
 		var mi := MultiMeshInstance3D.new()
 		mi.name = kind  # trees.gd finds the trunks by name
 		mi.multimesh = mm
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if SHADOW_KINDS.has(kind) else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		root.add_child(mi)
 		if iset == "" and SOLID_KINDS.has(kind):
 			_solids(root, mm, kind)
@@ -570,6 +901,7 @@ func _instances(key: String, iset := "") -> Node3D:
 
 ## Rocks, logs, hay bales, fence posts and rails out in the country are solid: you
 ## no longer stand inside a boulder (bushes, grass and crops you still walk through).
+const SHADOW_KINDS := {"trunk": 1, "crown0": 1, "crown1": 1, "crown2": 1, "crown3": 1, "cone0": 1, "cone1": 1, "cone2": 1, "rock": 1}
 const SOLID_KINDS := {"rock": "ball", "log": "box", "hay": "box", "post": "box", "rail": "box"}
 
 
