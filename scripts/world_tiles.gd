@@ -57,6 +57,7 @@ func _ready() -> void:
 	cs.shape = WorldBoundaryShape3D.new()
 	g.add_child(cs)
 	add_child(g)
+	_range_walls()
 	# Grass under everything, a little lower than the old ground: fills what the
 	# exported squares leave open (round the City, the far countryside).
 	var fill := MeshInstance3D.new()
@@ -602,3 +603,50 @@ func _process(_dt: float) -> void:
 		pending.erase(key)
 		add_child(done[key])
 		loaded[key] = done[key]
+
+
+## The hills and mountains are too steep to climb (wild.js): walls round each
+## hill's foot and along each mountain range's winding foot (data/ranges.json,
+## worked out from land.js). The export left these out, so you walked into them.
+func _range_walls() -> void:
+	var path := "res://data/ranges.json"
+	if not FileAccess.file_exists(path):
+		return
+	var list = JSON.parse_string(FileAccess.get_file_as_string(path))
+	if not list is Array:
+		return
+	var body := StaticBody3D.new()
+	body.name = "RangeWalls"
+	var faces := PackedVector3Array()
+	var H := 9.0
+	for r in list:
+		if r.has("hill"):
+			var h: Array = r.hill
+			var cx := float(h[0])
+			var cz := float(h[1])
+			var rx := float(h[2]) + 1.0
+			var rz := float(h[3]) + 1.0
+			var n := int(clampf((rx + rz) * 0.6, 48, 220))
+			for i in range(n):
+				var a0 := TAU * i / n
+				var a1 := TAU * (i + 1) / n
+				var p0 := Vector3(cx + cos(a0) * rx, 0, cz + sin(a0) * rz)
+				var p1 := Vector3(cx + cos(a1) * rx, 0, cz + sin(a1) * rz)
+				var up := Vector3(0, H, 0)
+				faces.append_array([p0, p1, p1 + up, p0, p1 + up, p0 + up])
+		else:
+			for b in r.boxes:
+				var cs := CollisionShape3D.new()
+				var bs := BoxShape3D.new()
+				bs.size = Vector3(maxf(0.5, float(b[2]) - float(b[0])), H, maxf(0.5, float(b[3]) - float(b[1])))
+				cs.shape = bs
+				cs.position = Vector3((float(b[0]) + float(b[2])) * 0.5, H * 0.5, (float(b[1]) + float(b[3])) * 0.5)
+				body.add_child(cs)
+	if faces.size() > 0:
+		var cp := ConcavePolygonShape3D.new()
+		cp.backface_collision = true
+		cp.set_faces(faces)
+		var cs2 := CollisionShape3D.new()
+		cs2.shape = cp
+		body.add_child(cs2)
+	add_child(body)
