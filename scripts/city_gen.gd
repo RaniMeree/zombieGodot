@@ -489,15 +489,19 @@ func _outer_ring() -> void:
 	root.add_child(ring)
 	var ox := RING_IN.x + RING_DEPTH
 	var oz := RING_IN.y + RING_DEPTH
+	# The main street and the cross street run on through the ring: the four
+	# ways out of the City into the rest of the world.
+	var cx := CROSS_W / 2.0
+	var az := AVENUE_W / 2.0
 	var sides := [
-		Rect2(-ox, -oz, ox * 2.0, RING_DEPTH),
-		Rect2(-ox, RING_IN.y, ox * 2.0, RING_DEPTH),
-		Rect2(-ox, -RING_IN.y, RING_DEPTH, RING_IN.y * 2.0),
-		Rect2(RING_IN.x, -RING_IN.y, RING_DEPTH, RING_IN.y * 2.0),
+		Rect2(-ox, -oz, ox - cx, RING_DEPTH), Rect2(cx, -oz, ox - cx, RING_DEPTH),
+		Rect2(-ox, RING_IN.y, ox - cx, RING_DEPTH), Rect2(cx, RING_IN.y, ox - cx, RING_DEPTH),
+		Rect2(-ox, -RING_IN.y, RING_DEPTH, RING_IN.y - az), Rect2(-ox, az, RING_DEPTH, RING_IN.y - az),
+		Rect2(RING_IN.x, -RING_IN.y, RING_DEPTH, RING_IN.y - az), Rect2(RING_IN.x, az, RING_DEPTH, RING_IN.y - az),
 	]
-	for k in range(4):
+	for k in range(sides.size()):
 		var r: Rect2 = sides[k]
-		var ax := 0 if k < 2 else 1
+		var ax := 0 if k < 4 else 1
 		var length := r.size.x if ax == 0 else r.size.y
 		var t := 0.0
 		while length - t > 0.05:

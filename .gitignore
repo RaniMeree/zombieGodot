@@ -3,3 +3,4 @@ engine/
 shots/
 *.tmp
 server/world.json
+export_out/

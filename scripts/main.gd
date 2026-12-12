@@ -14,7 +14,7 @@ var street_lights: Array = []
 var wx_light := 1.0
 var zm
 var player_start := Vector3(-120.0, 0.0, 0.0)
-const TESTS := ["--shot", "--pose", "--ztest", "--loottest", "--survtest", "--nettest", "--looktest", "--bot", "--skipmenu"]
+const TESTS := ["--shot", "--skipmenu", "--pose", "--ztest", "--loottest", "--survtest", "--nettest", "--looktest", "--bot", "--skipmenu"]
 
 
 func _ready() -> void:
@@ -59,6 +59,10 @@ func _ready() -> void:
 		player.yaw = -PI / 2.0
 		for a in args:
 			# --at=police, --at=flat (or flat1..flat3): start at a walk-in building.
+			# --old=x,z: start at a spot of the browser game's map (its own coordinates).
+			if a.begins_with("--old="):
+				var xz := a.substr(6).split(",")
+				player.position = preload("res://scripts/world_tiles.gd").to_godot(float(xz[0]), float(xz[1])) + Vector3(0, 0.5, 0)
 			if a.begins_with("--at=") and city.get_meta("spawns", {}).has(a.substr(5)):
 				var sp: Array = city.get_meta("spawns")[a.substr(5)]
 				player.position = sp[0]
@@ -87,6 +91,12 @@ func _ready() -> void:
 		add_child(soc)
 		if "--nettest" in args:
 			add_child(preload("res://scripts/net_test.gd").new())
+		# The rest of the browser game's world round the City (exported squares, loaded as you go).
+		if not "--noworld" in args and FileAccess.file_exists("res://export_out/mats.json"):
+			var wt := preload("res://scripts/world_tiles.gd").new()
+			wt.name = "World"
+			wt.player = player
+			add_child(wt)
 		var lt := preload("res://scripts/loot.gd").new()
 		lt.add_to_group("loot")
 		add_child(lt)
@@ -113,6 +123,9 @@ func _ready() -> void:
 		add_child(bp)
 		if "--survtest" in args:
 			add_child(preload("res://scripts/surv_test.gd").new())
+		for a in args:
+			if a.begins_with("--shot2="):
+				add_child(preload("res://scripts/shot_test.gd").new())
 		if "--looktest" in args:
 			add_child(preload("res://scripts/look_test.gd").new())
 		if "--loottest" in args:

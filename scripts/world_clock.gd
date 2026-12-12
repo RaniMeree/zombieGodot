@@ -154,6 +154,9 @@ func weather(at := -1.0) -> Dictionary:
 		k = ("blizzard" if heavy else "snow") if base < 1.0 else ("storm" if heavy else "rain")
 	elif r < WET[m] + 0.25:
 		k = "cloudy"
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--wx="):
+			k = a.substr(5)
 	if OS.get_cmdline_user_args().has("--rain"):
 		k = "rain"
 	return {"kind": k, "base": base}
