@@ -83,6 +83,7 @@ func _make_all() -> void:
 		"hit_wall": _hit_wall, "hit_metal": _hit_metal, "click": _click, "boom": _boom, "fuse": _fuse, "beep": _beep,
 		"cluck": _cluck, "moo": _moo, "glass": _glass, "bottle": _bottle, "whoosh": _whoosh, "thud": _thud,
 		"flesh": _flesh.bind(false), "flesh_kill": _flesh.bind(true), "scream": _scream, "cough": _cough, "sawbite": _sawbite,
+		"door_open": _door.bind(true), "door_close": _door.bind(false), "door_bang": _door_bang, "step": _step, "reload": _reload_snd,
 	}
 	for k in once:
 		made[k] = []
@@ -457,6 +458,47 @@ func _bottle() -> PackedFloat32Array:
 func _whoosh() -> PackedFloat32Array:
 	var b := _buf(0.25)
 	_nz(b, 0.0, 0.22, "bandpass", 500, 1800, 0.12, 1.2, "burst")
+	return b
+
+
+## A door: a short creak and the latch (open), or a soft knock of wood (close).
+func _door(opening: bool) -> PackedFloat32Array:
+	var b := _buf(0.5)
+	if opening:
+		_tone(b, 0.0, 0.08, "square", 1800, 1500, 0.06)
+		_tone(b, 0.05, 0.35, "sawtooth", 240 + randf() * 60.0, 180, 0.1, 0.05)
+	else:
+		_tone(b, 0.0, 0.14, "sine", 110, 60, 0.45)
+		_nz(b, 0.0, 0.06, "lowpass", 1800, 500, 0.3, 1.0, "burst")
+		_tone(b, 0.1, 0.05, "square", 1600, 1400, 0.05)
+	return b
+
+
+## A door kicked in or torn off: splintering wood.
+func _door_bang() -> PackedFloat32Array:
+	var b := _buf(0.6)
+	_tone(b, 0.0, 0.25, "sine", 90, 40, 0.7)
+	_nz(b, 0.0, 0.4, "bandpass", 1600, 500, 0.45, 1.5, "burst")
+	return b
+
+
+## One footstep on hard ground.
+func _step() -> PackedFloat32Array:
+	var b := _buf(0.12)
+	_nz(b, 0.0, 0.07, "lowpass", 900 + randf() * 400.0, 200, 0.22, 1.0, "burst")
+	_tone(b, 0.0, 0.05, "sine", 80, 50, 0.15)
+	return b
+
+
+## Magazine out, magazine in, the slide.
+func _reload_snd() -> PackedFloat32Array:
+	var b := _buf(0.7)
+	_tone(b, 0.0, 0.04, "square", 2200, 1800, 0.12)
+	_nz(b, 0.0, 0.05, "highpass", 3000, 2000, 0.15, 1.0, "burst")
+	_tone(b, 0.3, 0.04, "square", 1900, 1600, 0.14)
+	_nz(b, 0.3, 0.05, "highpass", 3000, 2000, 0.18, 1.0, "burst")
+	_tone(b, 0.55, 0.06, "square", 1400, 1100, 0.16)
+	_nz(b, 0.55, 0.08, "bandpass", 2500, 1500, 0.2, 1.0, "burst")
 	return b
 
 

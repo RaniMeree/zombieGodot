@@ -402,7 +402,14 @@ func toggle(d: Dictionary) -> bool:
 	d.open = not d.open
 	changed[d.id] = true
 	_pose(d)
+	_snd("door_open" if d.open else "door_close", d.pos)
 	return true
+
+
+func _snd(n: String, at: Vector3, vol := 1.0) -> void:
+	var sn := get_tree().get_first_node_in_group("sound")
+	if sn:
+		sn.play(n, at + Vector3(0, 1.2, 0), vol)
 
 
 func _force(d: Dictionary) -> void:
@@ -419,6 +426,7 @@ func _force(d: Dictionary) -> void:
 		if not d.open:
 			d.open = true
 			_pose(d)
+		_snd("door_bang", d.pos, 1.4)
 	if _inside(d):
 		done.call()
 		_say("You turn the latch from inside")
@@ -447,6 +455,7 @@ func blast(at: Vector3, r: float) -> void:
 		if d.hp <= 0.0:
 			d.broken = true
 			d.sealed = false
+			_snd("door_bang", d.pos, 1.6)
 		changed[d.id] = true
 		if d.node != null:
 			d.node.queue_free()
@@ -468,6 +477,7 @@ func zombie_open(zp: Vector3, target: Vector2) -> void:
 		if s1 * s2 < 0.0:
 			d.open = true
 			changed[d.id] = true
+			_snd("door_open", d.pos, 0.8)
 			_pose(d)
 		return
 

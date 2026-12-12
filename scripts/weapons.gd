@@ -237,7 +237,7 @@ func reload() -> void:
 		return
 	reload_t = g.reload
 	player.body.play_once("Reload", g.reload)
-	_snd("click")
+	_snd("reload")
 
 
 func _finish_reload() -> void:
@@ -305,7 +305,10 @@ func _melee_land() -> void:
 				net.send({"t": "pvp", "to": oid, "dmg": roundi(15.0 * m.dmg), "w": "melee"})
 				o.hit_t = 0.45
 				hits += 1
-	if hits == 0:  # a swing that meets no one smashes the bottles in front of you (up to 3: a bat along a shelf)
+	if hits == 0:  # a swing that meets no one breaks the window or smashes the bottles in front of you
+		var wn := get_tree().get_first_node_in_group("windows")
+		if wn and wn.in_swing(from, fwd, m.reach + 0.2):
+			_make_noise(from, 14.0)
 		var bt := get_tree().get_first_node_in_group("bottles")
 		if bt:
 			var ks: Array = bt.in_swing(from, fwd, m.reach + 0.2)
@@ -387,6 +390,9 @@ func _fire(g: Dictionary, aiming: bool) -> void:
 		if bt:  # bottles in the bullet's way burst (it goes on through: up to 2)
 			for bh in bt.on_ray(start, dir, wall_d):
 				bt.smash(bh[1], dir, 1.0 / (1.0 + pow(bh[0] / 10.0, 2.0)))
+		var wns := get_tree().get_first_node_in_group("windows")
+		if wns:  # panes in the bullet's way shatter
+			wns.on_ray(start, dir, wall_d)
 		if _shoot_players(start, dir, wall_d, g):
 			r = {}
 			hit_at = start + dir * wall_d

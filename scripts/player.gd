@@ -18,6 +18,7 @@ var pitch := -0.12
 var aiming := false
 var force_aim := false  # test hook (pose_test.gd)
 var sneaking := false
+var step_t := 0.0  # distance to the next footstep sound
 var settle := 0.3  # seconds to ignore mouse motion after capture (the warp jumps)
 
 var hp := 100.0
@@ -349,6 +350,16 @@ func _physics_process(dt: float) -> void:
 		top *= surv.cold_mul
 	moving_now = moving
 	sprinting_now = sprint
+	# footsteps: quicker when running, quiet when sneaking
+	if is_on_floor() and hvel.length() > 0.8 and in_car == null:
+		step_t -= dt * hvel.length()
+		if step_t <= 0.0:
+			step_t = 1.45
+			var sn := get_tree().get_first_node_in_group("sound")
+			if sn:
+				sn.play("step", global_position, 0.25 if sneaking else (0.9 if sprint else 0.55), randf_range(0.9, 1.1))
+	else:
+		step_t = 0.3
 	if sprint and alive:
 		skills.gain("fitness", dt * 0.6)
 	surv.tick(dt, moving, sprint, weapons.cool > 0.0)

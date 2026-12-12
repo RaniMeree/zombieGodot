@@ -351,3 +351,46 @@ func load_state(s: Dictionary) -> void:
 				w.boards.append(12.0)
 			w.side = float(v[2])
 			changed[w.id] = true
+
+
+## A bullet crossing a whole pane before it reaches distance max_t: the pane breaks
+## (the bullet goes on). Returns how many broke.
+func on_ray(start: Vector3, dir: Vector3, max_t: float) -> int:
+	var n := 0
+	var seen := {}
+	var step := GRID * 0.5
+	var t := 0.0
+	while t <= max_t:
+		var p := start + dir * t
+		var c := Vector2i(floori(p.x / GRID), floori(p.z / GRID))
+		for w in grid.get(c, []):
+			if seen.has(w.id):
+				continue
+			seen[w.id] = true
+			if w.broken or not w.boards.is_empty():
+				continue
+			var nv := _n(w)
+			var dn := dir.dot(nv)
+			if absf(dn) < 0.01:
+				continue
+			var tt: float = (w.pos - start).dot(nv) / dn
+			if tt < 0.0 or tt > max_t + 0.1:
+				continue
+			var hp: Vector3 = start + dir * tt
+			if absf((hp - w.pos).dot(_dir(w))) > float(w.w) / 2.0 or absf(hp.y - w.pos.y) > (Y1 - Y0) / 2.0 + 0.05:
+				continue
+			shatter(w)
+			n += 1
+		t += step
+	return n
+
+
+## A swing in front of you: the nearest whole pane within reach breaks.
+func in_swing(at: Vector3, fwd: Vector3, reach: float) -> bool:
+	var w = nearest(at + fwd * (reach * 0.6), reach)
+	if w == null or w.broken or not w.boards.is_empty():
+		return false
+	if absf(at.y - w.pos.y) > 1.6:
+		return false
+	shatter(w)
+	return true
