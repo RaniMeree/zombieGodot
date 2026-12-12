@@ -138,6 +138,11 @@ func _process(dt: float) -> void:
 			live_piles.erase(k)
 			known.erase(k)
 			net.send({"t": "w", "k": k, "v": null})
+	var hm := _sys("homes")
+	if hm:  # cleared buildings and homes near you
+		for h in hm.list:
+			if (h.claimed or h.owner != "") and absf(h.rect.position.x - at.x) < NEAR and absf(h.rect.position.y - at.z) < NEAR:
+				_send("gh" + str(h.key), [1 if h.claimed else 0, str(h.owner)])
 	var tr := _sys("trees")
 	if tr:
 		for f in tr.felled:
@@ -238,6 +243,14 @@ func apply(k: String, v) -> void:
 					mine.items = _ints(v.i)
 					lt._draw_pile(mine)
 				live_piles[k] = mine
+		"h":
+			var hm := _sys("homes")
+			if hm and v is Array and hm.by_key.has(id):
+				var h: Dictionary = hm.by_key[id]
+				if int(v[0]) == 1:
+					h.claimed = true
+				if h.owner != hm.me:
+					h.owner = str(v[1])
 		"T":
 			var tr := _sys("trees")
 			var xz := id.split(",")

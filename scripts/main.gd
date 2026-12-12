@@ -139,6 +139,12 @@ func _ready() -> void:
 		dr.setup(player)
 		if sv.loaded_data.has("doors"):
 			dr.load_state(sv.loaded_data.doors)
+		var hms := preload("res://scripts/homes.gd").new()
+		hms.add_to_group("homes")
+		add_child(hms)
+		hms.setup(player, dr)
+		if sv.loaded_data.has("homes"):
+			hms.load_state(sv.loaded_data.homes)
 		var qu := preload("res://scripts/quest.gd").new()
 		qu.add_to_group("quest")
 		add_child(qu)

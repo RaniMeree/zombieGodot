@@ -88,10 +88,11 @@ func on_ray(start: Vector3, dir: Vector3, max_t: float, n := 2) -> Array:
 				continue
 			seen[k] = true
 			var b: Array = list[k]
-			var tt := (b[0] - start).dot(dir)
+			var bp: Vector3 = b[0]
+			var tt: float = (bp - start).dot(dir)
 			if tt <= 0.2 or tt >= max_t + 0.3:
 				continue
-			var p := start + dir * tt
+			var p: Vector3 = start + dir * tt
 			if Vector2(p.x - b[0].x, p.z - b[0].z).length() > b[1] + 0.02 or absf(p.y - b[0].y) > b[2] + 0.03:
 				continue
 			found.append([tt, k])
@@ -235,7 +236,7 @@ func _process(dt: float) -> void:
 		i -= 1
 	for j in range(shards.size()):
 		var s: Dictionary = shards[j]
-		var fade := 1.0 - (s.t - 5.0) if s.t > 5.0 else 1.0
+		var fade: float = 1.0 - (float(s.t) - 5.0) if float(s.t) > 5.0 else 1.0
 		var xf := Transform3D(Basis.from_euler(s.r).scaled(Vector3.ONE * maxf(fade, 0.01)), s.p)
 		mm.set_instance_transform(j, xf)
 		mm.set_instance_color(j, s.c)

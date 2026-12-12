@@ -478,6 +478,9 @@ func lock(d: Dictionary) -> void:
 			d.mine = false
 			changed[d.id] = true
 			player.inv.give("lock")
+			var hm := get_tree().get_first_node_in_group("homes")
+			if hm:
+				hm.on_unlock(d.id)
 			_say("Lock taken off: back in your backpack"))
 		return
 	if not d.boards.is_empty() or d.sealed:
@@ -496,7 +499,10 @@ func lock(d: Dictionary) -> void:
 		d.mine = true
 		changed[d.id] = true
 		player.skills.gain("carpentry", 4)
-		_say("Door locked. Only you have the key"))
+		_say("Door locked. Only you have the key")
+		var hm := get_tree().get_first_node_in_group("homes")
+		if hm:
+			hm.on_lock(d.id))
 
 
 ## X at a smashed door (main.js fixDoor): hang a new one (a hammer, 2 planks, nails).

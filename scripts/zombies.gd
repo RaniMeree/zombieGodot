@@ -125,9 +125,17 @@ func player_level() -> int:
 var floor_navs := {}
 
 
+## A building someone cleared (homes.gd): the dead don't settle in it.
+func _cleared(x: float, z: float) -> bool:
+	var hm := get_tree().get_first_node_in_group("homes")
+	return hm != null and hm.is_cleared(Vector3(x, 0.0, z))
+
+
 func spawn_floor(key: String, k: int, area: Rect2, y: float, n: int) -> void:
 	if floor_navs.has(key) or world_node == null:
 		return
+	if _cleared(area.get_center().x, area.get_center().y):
+		n = 0
 	var fnav = preload("res://scripts/nav.gd").new()
 	fnav.y_base = y
 	fnav.build_window([world_node], area.get_center(), maxf(area.size.x, area.size.y) * 0.5 + 3.0)
@@ -314,7 +322,7 @@ func spawn(n: int, px: float, pz: float, min_dist: float, area := Rect2(), style
 		for t in range(60):
 			x = randf_range(area.position.x, area.end.x)
 			zz = randf_range(area.position.y, area.end.y)
-			if _open(x, zz) and Vector2(x - px, zz - pz).length() >= min_dist:
+			if _open(x, zz) and Vector2(x - px, zz - pz).length() >= min_dist and not _cleared(x, zz):
 				ok = true
 				break
 		if not ok:

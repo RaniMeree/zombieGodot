@@ -97,6 +97,9 @@ func write() -> void:
 	var crn := get_tree().get_first_node_in_group("cars")
 	if crn:
 		d["cars"] = crn.save_state()
+	var hmn := get_tree().get_first_node_in_group("homes")
+	if hmn:
+		d["homes"] = hmn.save_state()
 	var mpn := get_tree().get_first_node_in_group("map")
 	if mpn:
 		d.merge(mpn.save_state(), true)

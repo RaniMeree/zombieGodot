@@ -226,6 +226,9 @@ func _process(dt: float) -> void:
 	for s in spots.duplicate():
 		if s.kind != "pile" or s.pile == null or now - float(s.get("touched", now)) < PILE_LIFE:
 			continue
+		var hm := get_tree().get_first_node_in_group("homes")
+		if hm and hm.in_my_home(s.pos):  # your storage: it never goes
+			continue
 		for id in s.items.keys():
 			if mission.has(id):
 				continue
