@@ -36,6 +36,7 @@ var wear := {}                         # id -> uses left (melee)
 var loaded := {}                       # id -> rounds in the gun
 var current := "fists"
 var sawing := false   # the electric saw's motor is running (the button held)
+var saw_auto := false # felling a tree with the saw (trees.gd): it runs without the button
 var chain_phase := 0.0
 var cool := 0.0                        # time until the next swing or shot
 var reload_t := 0.0                    # > 0 while reloading
@@ -191,7 +192,7 @@ func tick(dt: float, trigger: bool, trigger_pressed: bool, aiming: bool) -> void
 	if bld and bld.on:  # the click builds instead
 		trigger = false
 		trigger_pressed = false
-	sawing = current == "esaw" and trigger and wear.get(current, 1) > 0 and player.alive and reload_t <= 0.0
+	sawing = current == "esaw" and (trigger or saw_auto) and wear.get(current, 1) > 0 and player.alive and reload_t <= 0.0
 	msg_t -= dt
 	if current != "fists" and player.inv.count(current) <= 0:
 		current = "fists"  # dropped or put away

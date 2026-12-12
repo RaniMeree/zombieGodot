@@ -24,7 +24,7 @@ func setup(p) -> void:
 	if world == null:
 		world = get_parent().get_node_or_null("World")
 	if "--trees" in OS.get_cmdline_user_args():
-		get_tree().create_timer(8.0).timeout.connect(_test)
+		get_tree().create_timer(30.0).timeout.connect(_test)
 
 
 func _say(t: String) -> void:
@@ -108,13 +108,25 @@ func _use_saw() -> bool:
 	return _saw_ok() and (player.weapons.current == "esaw" or player.inv.count("axe") <= 0)
 
 
+## Only an axe or the electric saw fells a tree, and it is in your hands while you
+## do it: carried in the backpack, you take it out first.
+func _take_out(saw: bool) -> bool:
+	var id := "esaw" if saw else "axe"
+	if player.weapons.current != id:
+		if player.inv.count(id) <= 0:
+			return false
+		player.weapons.hold(id)
+		_say("You take out the %s" % ("electric saw" if saw else "axe"))
+	return true
+
+
 func hint() -> String:
 	if not act.is_empty():
 		return "%s... %d s" % [act.text, ceili(act.t)]
 	if nearest() == null:
 		return ""
 	if player.inv.count("axe") <= 0 and not _saw_ok():
-		return "Tree   (an axe or an electric saw cuts it down)"
+		return "Tree   (only an axe or an electric saw cuts it down)"
 	return "E   Saw the tree down (loud)" if _use_saw() else "E   Chop the tree down"
 
 
@@ -122,12 +134,22 @@ func chop(tr) -> void:
 	if player.inv.count("axe") <= 0 and not _saw_ok():
 		return
 	var saw := _use_saw()
+	if not _take_out(saw):
+		return
 	var lv: int = player.skills.level("strength")
 	if saw:
 		var zm := get_tree().get_first_node_in_group("zombies")
 		if zm:
 			zm.alert(player.global_position, 22.0)
-	act = {"t": 1.8 if saw else 5.0 - 0.4 * lv, "text": "Sawing the tree down" if saw else "Chopping the tree", "at": player.global_position, "done": func():
+	# Face the trunk. An axe takes many blows (longer for a thick trunk, quicker the
+	# stronger you are); the saw goes through in a few seconds.
+	var tp: Vector2 = tr[0]
+	var me: Vector3 = player.global_position - OFF
+	player.model.rotation.y = atan2(-(tp.x - me.x), -(tp.y - me.z))
+	player.yaw = player.model.rotation.y
+	var thick := clampf(float(tr[1]), 0.6, 1.6)
+	act = {"t": (4.0 if saw else maxf(6.0, 11.0 - 0.6 * lv)) * thick, "saw": saw, "blow": 0.3, "text": "Sawing the tree down" if saw else "Chopping the tree", "at": player.global_position, "done": func():
+		player.weapons.saw_auto = false
 		if saw:
 			var left: int = maxi(0, int(player.weapons.wear.get("esaw", 120)) - 6)
 			player.weapons.wear["esaw"] = left
@@ -164,10 +186,24 @@ func _process(dt: float) -> void:
 		t_scan = 1.0
 		_scan()
 	if not act.is_empty():
-		if player.global_position.distance_to(act.at) > 0.6 or not player.alive:
+		if player.global_position.distance_to(act.at) > 0.6 or not player.alive or player.weapons.current != ("esaw" if act.saw else "axe"):
 			act = {}
+			player.weapons.saw_auto = false
 		else:
 			act.t -= dt
+			if act.saw:
+				player.weapons.saw_auto = true  # the motor runs, the chain goes round, it is pushed into the trunk
+			else:
+				act.blow -= dt
+				if act.blow <= 0.0:  # a swing of the axe into the trunk, and the knock of it
+					act.blow = 1.05
+					player.body.play_once("Swing", 0.9)
+					var at: Vector3 = player.global_position + player.facing_dir() * 0.7 + Vector3(0, 1.0, 0)
+					get_tree().create_timer(0.42).timeout.connect(func():
+						var sn := get_tree().get_first_node_in_group("sound")
+						if sn:
+							sn.play("chop", at, 1.0))
+					player.stamina = maxf(0.0, player.stamina - 1.5)
 			if act.t <= 0.0:
 				var f: Callable = act.done
 				act = {}
@@ -200,15 +236,51 @@ func _test() -> void:
 	_scan()
 	print("TREES trunks near: ", trunks.size())
 	if trunks.is_empty():
+		get_tree().quit()
 		return
 	var tr = trunks[0]
 	var at: Vector2 = tr[0]
 	player.global_position = Vector3(at.x, player.global_position.y - OFF.y, at.y) + OFF + Vector3(0.9, 0, 0)
-	player.inv.give("axe")
+	for id in ["axe", "esaw"]:
+		while player.inv.count(id) > 0:
+			player.inv.remove(id, 1)
+	player.inv.give("bat")
+	player.weapons.hold("bat")
 	await get_tree().process_frame
-	print("TREES hint: ", hint())
-	var p0: int = player.inv.count("plank")
 	chop(nearest())
-	act.t = 0.01
-	await get_tree().create_timer(0.3).timeout
-	print("TREES planks +", player.inv.count("plank") - p0, "  felled ", felled.size(), "  still there: ", nearest(0.3) != null)
+	print("TREES with a bat only: hint '", hint(), "' chopping: ", not act.is_empty())
+	player.inv.give("axe")
+	var t0 := Time.get_ticks_msec()
+	chop(nearest())
+	print("TREES axe carried: now in hand ", player.weapons.current, "  takes %.1f s" % act.t)
+	var cam := Camera3D.new()
+	get_tree().current_scene.add_child(cam)
+	cam.global_position = player.global_position + Vector3(2.5, 1.6, 2.5)
+	cam.look_at(player.global_position + Vector3(-0.45, 1.0, 0))
+	cam.make_current()
+	for k in range(3):
+		await get_tree().create_timer(0.35).timeout
+		get_viewport().get_texture().get_image().save_png(ProjectSettings.globalize_path("res://shots/chop_%d.png" % k))
+	var p0: int = player.inv.count("plank")
+	while not act.is_empty():
+		await get_tree().process_frame
+	print("TREES felled after %.1f s, planks +%d, still there: %s" % [(Time.get_ticks_msec() - t0) / 1000.0, player.inv.count("plank") - p0, nearest(0.3) != null])
+	_scan()
+	var tr2 = nearest(30.0)
+	if tr2 != null:
+		var at2: Vector2 = tr2[0]
+		player.global_position = Vector3(at2.x, player.global_position.y - OFF.y, at2.y) + OFF + Vector3(0.9, 0, 0)
+		await get_tree().process_frame
+		player.inv.give("esaw")
+		player.weapons.hold("esaw")
+		var t1 := Time.get_ticks_msec()
+		chop(nearest())
+		await get_tree().create_timer(0.8).timeout
+		print("TREES saw: motor running ", player.weapons.sawing)
+		cam.global_position = player.global_position + Vector3(2.5, 1.6, 2.5)
+		cam.look_at(player.global_position + Vector3(-0.45, 1.0, 0))
+		get_viewport().get_texture().get_image().save_png(ProjectSettings.globalize_path("res://shots/saw_0.png"))
+		while not act.is_empty():
+			await get_tree().process_frame
+		print("TREES saw felled after %.1f s, motor now %s" % [(Time.get_ticks_msec() - t1) / 1000.0, player.weapons.sawing])
+	get_tree().quit()

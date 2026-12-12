@@ -81,7 +81,7 @@ func _make_all() -> void:
 			made["gun_" + k + "_in"].append(_wav(_gunshot(k, true)))
 	var once := {
 		"hit_wall": _hit_wall, "hit_metal": _hit_metal, "click": _click, "boom": _boom, "fuse": _fuse, "beep": _beep,
-		"cluck": _cluck, "moo": _moo, "glass": _glass, "bottle": _bottle, "whoosh": _whoosh, "thud": _thud,
+		"cluck": _cluck, "moo": _moo, "glass": _glass, "bottle": _bottle, "whoosh": _whoosh, "thud": _thud, "chop": _chop,
 		"flesh": _flesh.bind(false), "flesh_kill": _flesh.bind(true), "scream": _scream, "cough": _cough, "sawbite": _sawbite,
 		"door_open": _door.bind(true), "door_close": _door.bind(false), "door_bang": _door_bang, "step": _step, "reload": _reload_snd,
 	}
@@ -515,6 +515,16 @@ func _reload_snd() -> PackedFloat32Array:
 	_nz(b, 0.3, 0.05, "highpass", 3000, 2000, 0.18, 1.0, "burst")
 	_tone(b, 0.55, 0.06, "square", 1400, 1100, 0.16)
 	_nz(b, 0.55, 0.08, "bandpass", 2500, 1500, 0.2, 1.0, "burst")
+	return b
+
+
+## An axe biting into a trunk: a hard knock with a woody body and a little crack.
+func _chop() -> PackedFloat32Array:
+	var b := _buf(0.35)
+	_nz(b, 0.0, 0.03, "bandpass", 3200, 1800, 0.6, 1.0, "burst")
+	_tone(b, 0.0, 0.22, "sine", 210, 120, 0.55)
+	_tone(b, 0.0, 0.12, "triangle", 520, 300, 0.25)
+	_nz(b, 0.01, 0.18, "lowpass", 1800, 400, 0.3, 1.2, "burst")
 	return b
 
 

@@ -163,3 +163,249 @@ func _near(p: Vector3, r: float) -> Array:
 func _same_side(wn, w, a: Vector3, b: Vector3) -> bool:
 	var nv: Vector3 = wn._n(w)
 	return signf((a - w.pos).dot(nv)) == signf((b - w.pos).dot(nv))
+
+
+
+## Open it: fill it the first time. Returns false when it stays shut.
+## The TEST ARMS room across from Hometown's stadium gate (world.js): its racks and
+## crates are full every time you open them.
+const TEST_ARMS := {"gun rack": [["pistol", 10], ["shotgun", 10]], "rifle rack": [["rifle", 10], ["sniper50", 10]],
+	"launcher case": [["rpg", 10], ["esaw", 10], ["axe", 10], ["bat", 10], ["knife", 10], ["crowbar", 10], ["devrpg", 2]],
+	"shotgun shells crate": [["shells", 100]], "rifle ammo crate": [["ammo556", 100], ["ammo50", 100]], "pistol ammo crate": [["ammo9", 100]],
+	"rocket crate": [["rocket", 100]], "grenade crate": [["grenade", 10], ["pipebomb", 10], ["dynamite", 10], ["molotov", 10], ["timerbomb", 10], ["lighter", 3]]}
+
+
+func _test_arms(s: Dictionary) -> bool:
+	if s.kind != "armory" or not TEST_ARMS.has(s.label):
+		return false
+	var o: Vector3 = preload("res://scripts/world_tiles.gd").to_godot(26.0, -92.0)
+	return s.pos.x > o.x - 1.0 and s.pos.x < o.x + 13.0 and s.pos.z > o.z - 1.0 and s.pos.z < o.z + 9.0
+
+
+func open(s: Dictionary) -> bool:
+	if _test_arms(s):
+		s.items = {}
+		for e in TEST_ARMS[s.label]:
+			if I.has(str(e[0])):
+				s.items[str(e[0])] = int(e[1])
+		return true
+	if s.kind == "trunk" and s.items == null and player.inv.count("crowbar") <= 0:
+		return false
+	if s.items == null:
+		s.items = {}
+		for id in I.fill(s.kind):
+			s.items[id] = s.items.get(id, 0) + I.pack_size(id)
+		for id in s.get("extra", {}):  # a gun that came back here
+			s.items[id] = int(s.items.get(id, 0)) + int(s.extra[id])
+		s.erase("extra")
+	return true
+
+
+## Move `n` of `id` from the place into the backpack, as much as fits.
+## A bag is put on if it is bigger than yours (yours stays here); a smaller one stays.
+## Returns how many were taken (-1: a bag that was not worth taking).
+func take(s: Dictionary, id: String, n: int) -> int:
+	var have: int = s.items.get(id, 0)
+	n = mini(n, have)
+	if n <= 0:
+		return 0
+	var inv = player.inv
+	var it := I.item(id)
+	if it.has("bag"):
+		if float(it.bag) <= inv.capacity():
+			return -1
+		_put(s, id, -1)
+		_put(s, inv.bag, 1)
+		inv.bag = id
+		inv.changed.emit()
+		return 1
+	var k := 0
+	while k < n and inv.fits(id):
+		k += 1
+		inv.items[id] = inv.items.get(id, 0) + 1
+	if k > 0:
+		inv.changed.emit()
+		if player.weapons.DATA.has(id):
+			player.weapons._fresh(id)
+		_put(s, id, -k)
+	return k
+
+
+## Take everything that fits. Returns [taken ids, left ids].
+func take_all(s: Dictionary) -> Array:
+	var taken: Array = []
+	var left: Array = []
+	for id in s.items.keys():
+		var n := take(s, id, s.items[id])
+		if n > 0:
+			taken.append(id)
+		if s.items.has(id):
+			left.append(id)
+	return [taken, left]
+
+
+func _put(s: Dictionary, id: String, n: int) -> void:
+	s["touched"] = _now()
+	var v: int = s.items.get(id, 0) + n
+	if v <= 0:
+		s.items.erase(id)
+	else:
+		s.items[id] = v
+	if s.pile != null:
+		_draw_pile(s)
+
+
+## A pile on the ground at `at` (a dead one's things, what you dropped).
+func add_pile(at: Vector3, label: String, items: Dictionary) -> Dictionary:
+	var s := {"pos": Vector3(at.x, 0.0, at.z), "kind": "pile", "label": label, "items": items, "pile": Node3D.new(), "touched": _now()}
+	add_child(s.pile)
+	s.pile.position = s.pos
+	spots.append(s)
+	_draw_pile(s)
+	return s
+
+
+## Drop `n` of `id` from the backpack onto the pile at your feet (or a new one).
+func drop(id: String, n: int) -> void:
+	var inv = player.inv
+	n = inv.remove(id, n)
+	if n <= 0:
+		return
+	var at: Vector3 = player.global_position + player.facing_dir() * 0.6
+	var s := {}
+	for p in spots:
+		if p.kind == "pile" and Vector2(p.pos.x - at.x, p.pos.z - at.z).length() < 1.2:
+			s = p
+			break
+	if s.is_empty():  # a new pile starts with what you drop (an empty one would be cleared at once)
+		add_pile(at, "On the ground", {id: n})
+		return
+	_put(s, id, n)
+
+
+func _draw_pile(s: Dictionary) -> void:
+	for c in s.pile.get_children():
+		c.queue_free()
+	var k := 0
+	for id in s.items:
+		if k >= 5:
+			break
+		var sp := Sprite3D.new()
+		sp.texture = I.icon(id, 64)
+		sp.pixel_size = 0.32 / 64.0
+		sp.rotation = Vector3(-PI / 2.0, randf() * TAU, 0.0)
+		sp.position = Vector3(randf_range(-0.35, 0.35), 0.03 + k * 0.004, randf_range(-0.35, 0.35))
+		sp.modulate = Color(0.85, 0.85, 0.85)
+		sp.shaded = false
+		s.pile.add_child(sp)
+		k += 1
+	if s.items.is_empty():
+		s.pile.queue_free()
+		s.pile = null
+		spots.erase(s)
+
+
+# ---------- piles don't stay forever (expire.js) ----------
+# A pile nobody touched (took or added anything) for 15 minutes is cleared. What a
+# lock or a story pickup needs (the crowbar...) stays. A gun is not lost: it goes back
+# into a box somewhere at least 200 m away, 30 to 60 minutes later. The rest is gone.
+
+const PILE_LIFE := 15.0 * 60.0
+var returns: Array = []  # [due, id, n]
+var t_expire := 10.0
+var mission := {}
+
+
+static func _now() -> float:
+	return Time.get_ticks_msec() / 1000.0
+
+
+func touch(s: Dictionary) -> void:
+	s["touched"] = _now()
+
+
+func _mission_items() -> void:
+	var q := get_tree().get_first_node_in_group("quest")
+	if q == null:
+		return
+	for r in q.locks + q.picks:
+		if r.has("tool"):
+			mission[str(r.tool)] = true
+		for n in r.get("needs", []):
+			mission[str(n)] = true
+
+
+func _process(dt: float) -> void:
+	t_expire -= dt
+	if t_expire > 0.0:
+		return
+	t_expire = 10.0
+	if mission.is_empty():
+		_mission_items()
+	var now := _now()
+	for s in spots.duplicate():
+		if s.kind != "pile" or s.pile == null or now - float(s.get("touched", now)) < PILE_LIFE:
+			continue
+		var hm := get_tree().get_first_node_in_group("homes")
+		if hm and hm.in_my_home(s.pos):  # your storage: it never goes
+			continue
+		for id in s.items.keys():
+			if mission.has(id):
+				continue
+			if I.item(id).has("gun") and not str(id).begins_with("dev"):
+				returns.append([now + randf_range(1800.0, 3600.0), id, int(s.items[id])])
+			s.items.erase(id)
+		s["touched"] = now
+		_draw_pile(s)
+	for r in returns.duplicate():
+		if now >= float(r[0]):
+			returns.erase(r)
+			_return_gun(str(r[1]), int(r[2]))
+
+
+func _return_gun(id: String, n: int) -> void:
+	var g: Vector3 = player.global_position
+	var far: Array = []
+	for s in spots:
+		if s.kind != "pile" and s.kind != "bed" and s.kind != "trunk" and Vector2(s.pos.x - g.x, s.pos.z - g.z).length() > 200.0:
+			far.append(s)
+	for k in grid:
+		if far.size() > 40:
+			break
+		for s in grid[k]:
+			if Vector2(s.pos.x - g.x, s.pos.z - g.z).length() > 200.0:
+				far.append(s)
+	if far.is_empty():
+		returns.append([_now() + 600.0, id, n])
+		return
+	var s: Dictionary = far[randi() % far.size()]
+	if s.items is Dictionary:
+		s.items[id] = int(s.items.get(id, 0)) + n
+	else:  # not searched yet: it is in there when someone first looks
+		if not s.has("extra"):
+			s["extra"] = {}
+		s.extra[id] = int(s.extra.get(id, 0)) + n
+
+
+func _ready() -> void:
+	if "--expire" in OS.get_cmdline_user_args():
+		get_tree().create_timer(8.0).timeout.connect(_test_expire)
+
+
+func _test_expire() -> void:
+	for id in ["pistol", "crowbar", "water"]:
+		player.inv.give(id)
+		drop(id, 1)
+	var pile: Dictionary = {}
+	for s in spots:
+		if s.kind == "pile":
+			pile = s
+	print("EXPIRE pile before: ", pile.items.keys())
+	pile.touched = _now() - PILE_LIFE - 1.0
+	t_expire = 0.0
+	await get_tree().create_timer(0.5).timeout
+	print("EXPIRE pile after: ", pile.items.keys(), "  guns on their way back: ", returns.size())
+	returns[0][0] = 0.0
+	t_expire = 0.0
+	await get_tree().create_timer(0.5).timeout
+	print("EXPIRE returned: ", returns.is_empty())
