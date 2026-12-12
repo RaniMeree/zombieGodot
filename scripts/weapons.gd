@@ -15,11 +15,13 @@ const DATA := {
 	"rpg":     {"name": "Rocket launcher", "kg": 6.5, "gun": {"ammo": "rocket", "dmg": 0.0, "range": 45.0, "time": 0.6, "spread": 0.0, "pellets": 1, "noise": 90.0, "mag": 1, "reload": 3.0, "rocket": true, "kick": 0.06}},
 	"pistol":  {"name": "Pistol", "kg": 0.9, "gun": {"ammo": "ammo9", "dmg": 2.0, "range": 18.0, "time": 0.15, "spread": 0.022, "pellets": 1, "noise": 40.0, "mag": 15, "reload": 2.0, "kick": 0.018}},
 	"shotgun": {"name": "Shotgun", "kg": 3.2, "gun": {"ammo": "shells", "dmg": 1.0, "range": 10.0, "time": 0.9, "spread": 0.2, "pellets": 7, "noise": 55.0, "mag": 6, "reload": 0.5, "shell": true, "kick": 0.05}},
+	"devrpg":  {"name": "Special developer rocket launcher", "kg": 6.5, "gun": {"ammo": "rocket", "dmg": 0.0, "range": 45.0, "time": 0.15, "spread": 0.04, "pellets": 1, "noise": 90.0, "mag": 1, "reload": 0.1, "rocket": true, "auto": true, "infinite": true, "kick": 0.03}},
+	"sniper50": {"name": ".50 cal sniper rifle", "kg": 6.0, "gun": {"ammo": "ammo50", "dmg": 250.0, "range": 160.0, "time": 1.3, "spread": 0.0015, "pellets": 1, "noise": 120.0, "mag": 5, "reload": 3.5, "big": true, "infinite": true, "scope": true, "kick": 0.07}},
 	"rifle":   {"name": "Army rifle", "kg": 3.5, "gun": {"ammo": "ammo556", "dmg": 3.0, "range": 26.0, "time": 0.11, "spread": 0.012, "pellets": 1, "noise": 60.0, "mag": 30, "reload": 2.5, "auto": true, "kick": 0.011}},
 }
 const WM := preload("res://scripts/weapon_models.gd")
 const BOOM := preload("res://scripts/boom.gd")
-const AMMO_NAMES := {"ammo9": "9mm", "shells": "shells", "ammo556": "5.56", "rocket": "rockets"}
+const AMMO_NAMES := {"ammo9": "9mm", "shells": "shells", "ammo556": "5.56", "rocket": "rockets", "ammo50": ".50"}
 # How a weapon sits in the right hand (hand bone space; found by looking at it).
 # Hand bone axes: y from the wrist to the knuckles, x across the palm.
 const MELEE_GRIP := Basis(Vector3(0, 0, 1), Vector3(1, 0, 0), Vector3(0, 1, 0))
@@ -340,6 +342,8 @@ func _wall_between(a: Vector3, b: Vector3, target: Node) -> bool:
 # ---------- guns ----------
 
 func _fire(g: Dictionary, aiming: bool) -> void:
+	if g.get("infinite", false):  # TEST ARMS: never runs out
+		loaded[current] = maxi(int(loaded.get(current, 0)), 2)
 	if loaded.get(current, 0) <= 0:
 		cool = 0.3
 		if ammo(g.ammo) > 0:
@@ -542,6 +546,8 @@ func _hold_model() -> void:
 	if held:
 		held.queue_free()
 		held = null
+	if player.body.grip:
+		player.body.grip.on = current != "fists"
 	if current == "fists":
 		return
 	# The hand bone lives in the model's centimetres: undo that scale, then turn

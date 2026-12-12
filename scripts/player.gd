@@ -362,7 +362,9 @@ func _physics_process(dt: float) -> void:
 	velocity.z = hvel.z
 	if is_on_floor():
 		velocity.y = 0.0
-		if alive and Input.is_action_just_pressed("jump") and stamina > 5.0:
+		if alive and Input.is_action_just_pressed("jump") and stamina > 5.0 and _climb_car():
+			pass
+		elif alive and Input.is_action_just_pressed("jump") and stamina > 5.0:
 			velocity.y = 4.6
 			stamina = maxf(0.0, stamina - 5.0)
 			body.play_once("Jump", 0.9)
@@ -411,5 +413,31 @@ func _process(dt: float) -> void:
 	var k := minf(1.0, dt * 10.0)
 	arm.spring_length = lerpf(arm.spring_length, 6.5 if in_car != null else (1.3 if aiming else 2.6), k)
 	arm.position.x = lerpf(arm.position.x, 0.65 if aiming else 0.5, k)
-	cam.fov = lerpf(cam.fov, 50.0 if aiming else 70.0, k)
+	var scoped: bool = aiming and weapons != null and weapons.DATA.get(weapons.current, {}).get("gun", {}).get("scope", false)
+	cam.fov = lerpf(cam.fov, 12.0 if scoped else (50.0 if aiming else 70.0), k)
 	cam_pitch.position.y = lerpf(cam_pitch.position.y, 1.15 if sneaking else 1.6, k)
+
+
+## Space in front of a car, van or anything with a roof: climb up onto it (the browser
+## game lets you stand on cars).
+func _climb_car() -> bool:
+	var f := facing_dir()
+	var from := global_position + Vector3(0, 0.8, 0)
+	var q := PhysicsRayQueryParameters3D.create(from, from + f * 1.3, 1)
+	q.exclude = [get_rid()]
+	var r := get_world_3d().direct_space_state.intersect_ray(q)
+	if r.is_empty() or not (r.collider as Object).has_meta("roof"):
+		return false
+	var body := r.collider as Node3D
+	var top: float = body.global_position.y + float(body.get_meta("roof"))
+	var over: Vector3 = r.position + f * 0.6
+	var path := PackedVector3Array([global_position, Vector3(global_position.x, top + 0.3, global_position.z) + f * 0.2, Vector3(over.x, top + 0.05, over.z)])
+	stamina = maxf(0.0, stamina - 8.0)
+	body_play_jump()
+	climb(path, 0.7, func(): velocity = Vector3.ZERO)
+	return true
+
+
+func body_play_jump() -> void:
+	if body:
+		body.play_once("Jump", 0.9)

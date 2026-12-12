@@ -238,6 +238,7 @@ func _show(c: Dictionary) -> void:
 	cs.position.y = bs.size.y * 0.5
 	body.add_child(cs)
 	n.add_child(body)
+	body.set_meta("roof", bs.size.y)  # Space in front of it climbs onto the roof (player.gd)
 	c.body = body
 	_place(c)
 	_spots(c, true)

@@ -36,6 +36,7 @@ var body: Node3D
 var skel: Skeleton3D
 var anim: AnimationPlayer
 var hand: BoneAttachment3D
+var grip  # grip.gd: the right hand closed round what it holds
 var current := ""
 var once := ""  # a one-shot clip that is playing (Swing, Reload, Jump, Death)
 
@@ -93,6 +94,9 @@ func _ready() -> void:
 		hand = BoneAttachment3D.new()
 		hand.bone_name = bone_for("mixamorigRightHand")
 		skel.add_child(hand)
+		grip = preload("res://scripts/grip.gd").new()
+		skel.add_child(grip)
+		grip.setup(skel, bone_for)
 	anim.animation_finished.connect(func(_n): once = "")
 	play("Idle")
 

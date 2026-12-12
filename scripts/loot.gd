@@ -68,7 +68,28 @@ func nearest(at: Vector3, reach := REACH) -> Dictionary:
 
 
 ## Open it: fill it the first time. Returns false when it stays shut.
+## The TEST ARMS room across from Hometown's stadium gate (world.js): its racks and
+## crates are full every time you open them.
+const TEST_ARMS := {"gun rack": [["pistol", 10], ["shotgun", 10]], "rifle rack": [["rifle", 10], ["sniper50", 10]],
+	"launcher case": [["rpg", 10], ["esaw", 10], ["axe", 10], ["bat", 10], ["knife", 10], ["crowbar", 10], ["devrpg", 2]],
+	"shotgun shells crate": [["shells", 100]], "rifle ammo crate": [["ammo556", 100], ["ammo50", 100]], "pistol ammo crate": [["ammo9", 100]],
+	"rocket crate": [["rocket", 100]], "grenade crate": [["grenade", 10], ["pipebomb", 10], ["dynamite", 10], ["molotov", 10], ["timerbomb", 10], ["lighter", 3]]}
+
+
+func _test_arms(s: Dictionary) -> bool:
+	if s.kind != "armory" or not TEST_ARMS.has(s.label):
+		return false
+	var o: Vector3 = preload("res://scripts/world_tiles.gd").to_godot(26.0, -92.0)
+	return s.pos.x > o.x - 1.0 and s.pos.x < o.x + 13.0 and s.pos.z > o.z - 1.0 and s.pos.z < o.z + 9.0
+
+
 func open(s: Dictionary) -> bool:
+	if _test_arms(s):
+		s.items = {}
+		for e in TEST_ARMS[s.label]:
+			if I.has(str(e[0])):
+				s.items[str(e[0])] = int(e[1])
+		return true
 	if s.kind == "trunk" and s.items == null and player.inv.count("crowbar") <= 0:
 		return false
 	if s.items == null:

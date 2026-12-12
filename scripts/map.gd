@@ -34,6 +34,7 @@ var fog_dirty := true
 var last_cell := -1
 var pins: Array = []  # your own marks: {x, z, n, c} in old-world metres (100 at most)
 var press_at := Vector2.ZERO
+var admin := false  # the admin account: right-click the big map to go there
 var pin_box: PanelContainer = null
 const PIN_COLOURS := ["#ffd46a", "#ff5a4a", "#5ad8ff", "#7dff6a", "#ff8ce6", "#ffffff"]
 
@@ -348,7 +349,7 @@ func _draw_full() -> void:
 			full.draw_string(f, pp + Vector2(10, 5), str(pn.n), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color.WHITE)
 	var sp := mid + Vector2(you.x - center.x, center.y - you.y) * k
 	_arrow(full, sp, -_face(), 11.0)
-	full.draw_string(f, Vector2(20, vp.y - 24), "Scroll to zoom, drag to move, click to pin a place, click a pin to change it, C to centre on you, M or Esc to close", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(0.9, 0.93, 0.85))
+	full.draw_string(f, Vector2(20, vp.y - 24), ("Right-click: go there (admin).  " if admin else "") + "Scroll to zoom, drag to move, click to pin a place, click a pin to change it, C to centre on you, M or Esc to close", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(0.9, 0.93, 0.85))
 	var col := "ABCDEFGHIJ"[clampi(floori((you.x - bounds.position.x) / 1000.0), 0, 9)]
 	var row := floori((bounds.end.y - you.y) / 1000.0) + 1
 	full.draw_string(f, Vector2(20, 34), "You are in square %s%d" % [col, row], HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(1, 0.83, 0.42))
@@ -380,6 +381,9 @@ func _full_input(e: InputEvent) -> void:
 			var w := center + Vector2(m.x, -m.y) / (k0 * old)
 			center = w - Vector2(m.x, -m.y) / (k0 * zoom)
 			follow = false
+	if admin and e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_RIGHT:
+		_teleport(e.position)
+		return
 	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
 		dragging = e.pressed
 		if e.pressed:
@@ -480,3 +484,23 @@ func _close_pin() -> void:
 		pin_box.queue_free()
 		pin_box = null
 	full.queue_redraw()
+
+
+## Admin: go to the place you right-clicked (on the ground, out of any car).
+func _teleport(at: Vector2) -> void:
+	if player.in_car != null or not player.alive:
+		return
+	var k := _full_scale()
+	var mid := full.size / 2.0
+	var w := center + Vector2(at.x - mid.x, mid.y - at.y) / k
+	var g: Vector3 = WT.to_godot(w.x, w.y)
+	player.global_position = Vector3(g.x, 60.0, g.z)
+	player.velocity = Vector3.ZERO
+	player.set_physics_process(false)  # held up there while the ground loads
+	await get_tree().create_timer(1.5).timeout
+	var q := PhysicsRayQueryParameters3D.create(Vector3(g.x, 120.0, g.z), Vector3(g.x, -20.0, g.z), 1)
+	var r: Dictionary = player.get_world_3d().direct_space_state.intersect_ray(q)
+	player.global_position = (r.position if not r.is_empty() else Vector3(g.x, 0.0, g.z)) + Vector3(0, 0.3, 0)
+	player.velocity = Vector3.ZERO
+	player.set_physics_process(true)
+	toggle()

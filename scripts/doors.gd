@@ -112,8 +112,8 @@ func _seal(houses: Array) -> void:
 		if seen.has(key):
 			continue
 		seen[key] = true
-		if story.has(str(h.get("label", ""))):
-			continue
+		if story.has(str(h.get("label", ""))) or str(h.get("label", "")) == "TEST ARMS":
+			continue  # the story's buildings and the weapon test room stay open
 		var outs: Array = []
 		for id in h.edge:
 			if by_id.has(id):
@@ -233,7 +233,7 @@ func _build(d: Dictionary) -> void:
 	d.bnodes = []
 	for i in range(d.boards.size()):
 		_board_mesh(d, i)
-	if d.mark >= 0:
+	if false and d.mark >= 0:  # the owner asked for no spray-painted words on the doors
 		var l := Label3D.new()
 		l.text = "X\n" + MARKS[d.mark]
 		l.modulate = Color(MARK_COL[d.mark])
@@ -354,7 +354,7 @@ func use(d: Dictionary) -> void:
 		quest.try_lock(d.quest)
 		return
 	if d.nailed and not d.boards.is_empty() and not _inside(d):
-		_say("Nailed shut with long nails and marked by someone before you: nothing left in there")
+		_say("Nailed shut with long nails by someone before you: nothing left in there")
 		return
 	if not d.boards.is_empty():
 		_start("Prying off a board", 0.7 if player.inv.count("crowbar") > 0 else 2.0, func():

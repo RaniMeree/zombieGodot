@@ -214,6 +214,9 @@ func _ready() -> void:
 				f.y = 6.0
 		mp.add_to_group("map")
 		mp.setup(player)
+		if preload("res://scripts/admin.gd").is_admin(profile):
+			mp.admin = true  # right-click the big map: go there
+			preload("res://scripts/admin.gd").kit(player)
 		# Town maps you have and where you walked (minimap.js): saved; for an older
 		# survivor Hometown and the town they are in; a new one knows where they start.
 		if sv.loaded_data.has("maps"):

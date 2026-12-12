@@ -6,8 +6,26 @@ extends Node
 const WT = preload("res://scripts/world_tiles.gd")
 const STADIUM := Vector2(100.0, -80.0)
 
+## The game's admin account (only a hash of its email is kept here).
+const ADMIN_SHA := "839542835f5771aba7d2fa6c988c013c01685437e9753be838335414ceb8be29"
+
 var net
 var player
+
+
+static func is_admin(profile: Dictionary) -> bool:
+	return str(profile.get("email", "")).strip_edges().to_lower().sha256_text() == ADMIN_SHA
+
+
+## The admin carries every weapon, rounds and the throwables (topped up each time you play).
+static func kit(p) -> void:
+	p.inv.bag = "armybag"
+	for id in p.weapons.DATA:
+		if id != "fists" and p.inv.count(id) <= 0:
+			p.weapons.give(id, true)
+	for e in [["ammo9", 60], ["shells", 24], ["ammo556", 90], ["ammo50", 20], ["rocket", 8], ["grenade", 4], ["pipebomb", 3], ["molotov", 3], ["dynamite", 3], ["lighter", 1]]:
+		if p.inv.count(e[0]) < int(e[1]):
+			p.inv.give(e[0], int(e[1]) - p.inv.count(e[0]))
 
 
 func setup(n, p) -> void:
