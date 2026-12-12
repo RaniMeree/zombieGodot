@@ -17,6 +17,7 @@ var grab_box: VBoxContainer  # held by one of the dead: the big warning and how 
 var grab_text: Label
 var grab_bar: ProgressBar
 var shut: ColorRect  # eyes shut while you sleep
+var modern  # hud_modern.gd: vitals rings, the time, the weapon carousel, F1 controls
 
 
 func _ready() -> void:
@@ -106,6 +107,10 @@ func _ready() -> void:
 	toasts = _label(Vector2.ZERO, 18)
 	toasts.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	toasts.size = Vector2(420, 300)
+	modern = preload("res://scripts/hud_modern.gd").new()
+	add_child(modern)
+	move_child(modern, 2)
+	clock_line.visible = false
 	if player:
 		seen_inv = player.inv.items.duplicate()
 		player.inv.changed.connect(_inv_changed)
@@ -160,27 +165,29 @@ func _process(_dt: float) -> void:
 		player.body.visible = not scoped  # looking down the scope: your own head is not in the way
 	var vp := get_viewport().get_visible_rect().size
 	bars.position = Vector2(20, vp.y - 90)
-	weapon.position = Vector2(vp.x - 420, vp.y - 90)
+	weapon.position = Vector2(vp.x * 0.5 - 200.0, vp.y - 86.0)
+	weapon.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	if player:
 		var sv = player.surv
-		bars.text = "Health %d   Breath %d   Food %d   Water %d   Rest %d   Body %.1f °C%s" % [roundi(player.hp), roundi(player.stamina), roundi(player.food), roundi(player.water), roundi(sv.energy), sv.temp, "   (out of breath)" if player.winded else ""]
-		var bad: Array = []
+		bars.text = ""
+		var bad: Array = []  # [text, "bad" | "warn" | ""]: the chips over the vitals
 		if not sv.infection.is_empty():
-			bad.append("INFECTED: turns in " + sv.turns_in() + ("  (the serum still works)" if sv.clock.t - sv.infection.at < sv.clock.CYCLE else ""))
+			bad.append(["Infected: turns in " + sv.turns_in() + ("  (the serum still works)" if sv.clock.t - sv.infection.at < sv.clock.CYCLE else ""), "bad"])
 		if sv.injuries() != "":
-			bad.append(sv.injuries())
+			bad.append([sv.injuries(), "bad"])
 		if sv.temp < 35.5:
-			bad.append("Freezing")
+			bad.append(["Freezing", "bad"])
 		if player.food < 15.0:
-			bad.append("Starving")
+			bad.append(["Starving", "warn"])
 		if player.water < 15.0:
-			bad.append("Thirsty")
+			bad.append(["Thirsty", "warn"])
 		if sv.energy < 12.0:
-			bad.append("Worn out")
+			bad.append(["Worn out", "warn"])
 		if sv.wet > 0.3:
-			bad.append("Soaked")
-		if not bad.is_empty():
-			bars.text = "  ·  ".join(bad) + "\n" + bars.text
+			bad.append(["Soaked", ""])
+		if player.winded:
+			bad.append(["Out of breath", ""])
+		modern.tick(player if player.alive else null, bad, vp)
 		var ck = sv.clock
 		clock_line.position = Vector2(vp.x / 2.0 - 350.0, 12.0)
 		clock_line.text = "%s    %s    %s, %d °C" % [ck.clock_text(), ck.date_text(), ck.wx().name, roundi(ck.air_temp())]
@@ -199,7 +206,7 @@ func _process(_dt: float) -> void:
 		shut.color.a = move_toward(shut.color.a, 0.92 if sv.sleeping else 0.0, _dt * 1.5)
 		if not player.alive:
 			bars.text = ("YOU FROZE TO DEATH." if player.surv.froze else ("THE BITE TOOK YOU. YOU TURNED." if player.surv.turned else "YOU DIED.")) + ("  Press Enter to get up again" if player.death_t > 3.5 else "")
-		weapon.text = player.weapons.hud_line()
+		weapon.text = player.weapons.msg if player.weapons.msg_t > 0.0 else ""  # the cards show the rest
 		dot.visible = player.alive and player.in_car == null and not scope.visible  # always on: what it points at is what E picks
 		prompt.position = Vector2(vp.x / 2.0 - 300.0, vp.y * 0.62)
 		prompt.text = ""
@@ -288,7 +295,7 @@ func _process(_dt: float) -> void:
 		toasts.text = "\n".join(tl)
 	if not stats.visible:
 		return
-	stats.text = "%d fps  (%.1f ms a frame)\ndraw calls %d   objects %d\nvideo mem %.0f MB   static mem %.0f MB\n%s\nWASD move, Shift run, Alt sneak, Space jump, right mouse aim, click attack, Q switch, R reload, E search / sleep / player, Enter chat, Y accept, Tab backpack, N skip to dusk/dawn, F light or car, C fire, M map, V build, B board up, L lock, X repair, Esc mouse, F3 hide" % [
+	stats.text = "%d fps  (%.1f ms a frame)\ndraw calls %d   objects %d\nvideo mem %.0f MB   static mem %.0f MB\n%s\nF1 controls   F3 hide this" % [
 		Engine.get_frames_per_second(),
 		1000.0 / maxf(1.0, Engine.get_frames_per_second()),
 		Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),
