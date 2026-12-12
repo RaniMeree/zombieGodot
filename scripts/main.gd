@@ -277,14 +277,34 @@ func _ready() -> void:
 			add_child(preload("res://scripts/loot_test.gd").new())
 
 
+var sky_mat: ProceduralSkyMaterial
+
+
 func _environment() -> void:
 	# The look slides between a grey overcast day and a near-black night
 	# (cold dim moonlight, dark fog) as the clock turns: see _process.
 	var day: bool = not clock.night
 	env = Environment.new()
-	env.background_mode = Environment.BG_COLOR
+	# An overcast sky that also lights the world (ambient from the sky), shadows from the sun,
+	# and ambient occlusion in corners and under things (Forward+; the browser game's post.js AO).
+	sky_mat = ProceduralSkyMaterial.new()
+	sky_mat.sky_top_color = Color(0.36, 0.4, 0.46)
+	sky_mat.sky_horizon_color = Color(0.58, 0.6, 0.62)
+	sky_mat.ground_horizon_color = Color(0.4, 0.4, 0.38)
+	sky_mat.ground_bottom_color = Color(0.16, 0.16, 0.15)
+	sky_mat.sun_angle_max = 20.0
+	var sky := Sky.new()
+	sky.sky_material = sky_mat
+	env.sky = sky
+	env.ssao_enabled = true
+	env.ssao_radius = 1.2
+	env.ssao_intensity = 2.0
+	env.adjustment_enabled = true
+	env.adjustment_contrast = 1.08
+	env.adjustment_saturation = 1.05
+	env.background_mode = Environment.BG_SKY
 	env.background_color = Color(0.42, 0.44, 0.47) if day else Color(0.025, 0.03, 0.04)
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	env.ambient_light_color = Color(0.55, 0.57, 0.6) if day else Color(0.38, 0.42, 0.52)
 	env.ambient_light_energy = 0.7 if day else 0.16
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
@@ -305,6 +325,10 @@ func _environment() -> void:
 	sun.rotation_degrees = Vector3(-50.0, -35.0, 0.0)
 	sun.light_energy = 0.55 if day else 0.07
 	sun.light_color = Color(0.85, 0.88, 0.95) if day else Color(0.6, 0.7, 1.0)
+	sun.shadow_enabled = true
+	sun.directional_shadow_max_distance = 70.0
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	sun.shadow_blur = 1.5
 	add_child(sun)
 	rain = preload("res://scripts/rain.gd").new()
 	add_child(rain)
@@ -360,13 +384,19 @@ func _sky(dt: float) -> void:
 	var l := wx_light
 	var day_bg := Color(0.42, 0.44, 0.47) * (0.55 + 0.45 * l)
 	env.background_color = day_bg.lerp(Color(0.025, 0.03, 0.04), d)
+	if sky_mat:  # the sky darkens with the night and the weather
+		var sk := (1.0 - d) * (0.55 + 0.45 * l)
+		sky_mat.sky_top_color = Color(0.02, 0.025, 0.035).lerp(Color(0.36, 0.42, 0.5), sk)
+		sky_mat.sky_horizon_color = Color(0.03, 0.035, 0.045).lerp(Color(0.6, 0.62, 0.64), sk)
+		sky_mat.ground_horizon_color = sky_mat.sky_horizon_color * 0.75
+		sky_mat.ground_bottom_color = sky_mat.sky_horizon_color * 0.3
 	env.fog_light_color = env.background_color
 	env.ambient_light_color = Color(0.55, 0.57, 0.6).lerp(Color(0.38, 0.42, 0.52), d)
 	env.ambient_light_energy = lerpf(0.7 * (0.6 + 0.4 * l), 0.16, d)
 	env.tonemap_exposure = lerpf(1.0, 1.25, d)
 	env.glow_intensity = lerpf(0.0, 0.6, d)
 	env.fog_density = lerpf(0.008 + 0.012 * (1.0 - l), 0.03, d)
-	sun.light_energy = lerpf(0.55 * l, 0.07, d)
+	sun.light_energy = lerpf(1.1 * (0.35 + 0.65 * l), 0.07, d)
 	sun.light_color = Color(0.85, 0.88, 0.95).lerp(Color(0.6, 0.7, 1.0), d)
 	var on := d > 0.35
 	if street_lights.size() > 0 and (street_lights[0] as Light3D).visible != on:

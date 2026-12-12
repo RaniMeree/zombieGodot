@@ -161,7 +161,7 @@ async function saveDoors() {
 // ---- geometry: plain floats (Godot reads no packed vertex data) ----
 const plain = new WeakMap();
 const KEEP = ["position", "normal", "uv", "color"];
-function floatGeo(g) {
+export function floatGeo(g) {
   if (plain.has(g)) return plain.get(g);
   let out = new THREE.BufferGeometry();
   for (const k of KEEP) {

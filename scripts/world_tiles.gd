@@ -33,6 +33,13 @@ func _ready() -> void:
 	load_mats()
 	for file in DirAccess.get_files_at(DIR):
 		var base := file.get_basename()
+		if file.ends_with(".inst.json") and file.begins_with("i"):  # a town's repeated things (run_inst.mjs)
+			var ib := file.trim_suffix(".inst.json")
+			var ic := ib.find("_")
+			var il: Array = isets.get(ib.substr(ic + 1), [])
+			il.append(ib.substr(1, ic - 1))
+			isets[ib.substr(ic + 1)] = il
+			continue
 		if file.ends_with(".boxes.json"):
 			base = file.trim_suffix(".boxes.json")
 		elif not file.ends_with(".gltf"):
@@ -449,19 +456,27 @@ func _boxes(name: String) -> StaticBody3D:
 ## order of okinds.json), made once: kind -> [Mesh, [material per surface]].
 var kinds := {}
 var kinds_tried := false
+var isets := {}        # "i_j" -> [set names with repeated things there] (i<set>_<i>_<j>.inst.json)
+var ikinds := {}       # set -> {kind -> [Mesh, mats]} (ik_<set>.gltf)
 
 
 func _kinds() -> Dictionary:
 	if kinds_tried:
 		return kinds
 	kinds_tried = true
-	var order = JSON.parse_string(FileAccess.get_file_as_string(DIR + "okinds.json")) if FileAccess.file_exists(DIR + "okinds.json") else null
+	kinds = _kinds_from("okinds")
+	return kinds
+
+
+func _kinds_from(base: String) -> Dictionary:
+	var out := {}
+	var order = JSON.parse_string(FileAccess.get_file_as_string(DIR + base + ".json")) if FileAccess.file_exists(DIR + base + ".json") else null
 	if not order is Array:
-		return kinds
+		return out
 	var doc := GLTFDocument.new()
 	var st := GLTFState.new()
-	if doc.append_from_file(ProjectSettings.globalize_path(DIR + "okinds.gltf"), st) != OK:
-		return kinds
+	if doc.append_from_file(ProjectSettings.globalize_path(DIR + base + ".gltf"), st) != OK:
+		return out
 	var src := doc.generate_scene(st) as Node3D
 	var list := src.find_children("*", "MeshInstance3D", true, false)
 	for i in range(mini(list.size(), order.size())):
@@ -469,26 +484,34 @@ func _kinds() -> Dictionary:
 		var ms: Array = []
 		for s in range(m.mesh.get_surface_count()):
 			var stub := m.mesh.surface_get_material(s)
-			var mat := material(stub.resource_name if stub else "", false).duplicate() as StandardMaterial3D
+			var base_mat = material(stub.resource_name if stub else "", false)
+			var mat := (base_mat.duplicate() as StandardMaterial3D) if base_mat is StandardMaterial3D else StandardMaterial3D.new()
 			mat.vertex_color_use_as_albedo = true  # the instance colours (leaf shades, rock tones)
 			mat.vertex_color_is_srgb = false
 			ms.append(mat)
 			m.mesh.surface_set_material(s, mat)
-		kinds[order[i]] = [m.mesh, ms]
+		out[order[i]] = [m.mesh, ms]
 	src.free()
-	return kinds
+	return out
 
 
 ## The countryside in a square: trees, bushes, rocks, fields as MultiMeshes.
-func _instances(key: String) -> Node3D:
-	var path := DIR + "o_" + key + ".inst.json"
+## With iset: a town's repeated things there (grass, trees, kerbs, pots...).
+func _instances(key: String, iset := "") -> Node3D:
+	var path := DIR + ("o_" + key if iset == "" else "i" + iset + "_" + key) + ".inst.json"
 	if not FileAccess.file_exists(path):
 		return null
 	var d = JSON.parse_string(FileAccess.get_file_as_string(path))
 	if not d is Dictionary:
 		return null
 	lock.lock()
-	var ks := _kinds()
+	var ks: Dictionary
+	if iset == "":
+		ks = _kinds()
+	else:
+		if not ikinds.has(iset):
+			ikinds[iset] = _kinds_from("ik_" + iset)
+		ks = ikinds[iset]
 	lock.unlock()
 	var root := Node3D.new()
 	for kind in d:
@@ -514,6 +537,10 @@ func _work(key: String) -> void:
 	var inst := _instances(key)
 	if inst:
 		holder.add_child(inst)
+	for s in isets.get(key, []):
+		var ti := _instances(key, s)
+		if ti:
+			holder.add_child(ti)
 	for s in sets.get(key, []):
 		var n := _load("%s_%s" % [s, key])
 		if n:
