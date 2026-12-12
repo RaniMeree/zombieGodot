@@ -190,6 +190,11 @@ func _ready() -> void:
 		tre.setup(player)
 		if sv.loaded_data.has("felled"):
 			tre.load_state(sv.loaded_data.felled)
+		if not "--simple-trees" in args:
+			var nt := preload("res://scripts/near_trees.gd").new()
+			nt.add_to_group("near_trees")
+			add_child(nt)
+			nt.setup(player)
 		var bu := preload("res://scripts/build.gd").new()
 		bu.add_to_group("build")
 		add_child(bu)
@@ -311,6 +316,16 @@ func _environment() -> void:
 	env.ssr_max_steps = 48
 	env.ssil_enabled = true  # light bouncing off walls and ground onto what is near (colour in the shade)
 	env.ssil_intensity = 0.8
+	# A computer without a graphics card (measured on Intel UHD: bounced light and full
+	# corner shading took the frame rate from 60 to 18): those cut down, the 3D drawn at
+	# 75 % and sharpened back up. --high keeps everything at full.
+	if not "--high" in OS.get_cmdline_user_args():
+		env.ssil_enabled = false
+		env.ssr_max_steps = 16
+		RenderingServer.environment_set_ssao_quality(RenderingServer.ENV_SSAO_QUALITY_VERY_LOW, true, 0.5, 2, 50, 300)
+		RenderingServer.environment_set_ssr_roughness_quality(RenderingServer.ENV_SSR_ROUGHNESS_QUALITY_DISABLED)
+		get_viewport().scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR
+		get_viewport().scaling_3d_scale = 0.75
 	env.background_mode = Environment.BG_SKY
 	env.fog_sky_affect = 0.3  # the clouds stay visible through the haze
 	env.background_color = Color(0.42, 0.44, 0.47) if day else Color(0.025, 0.03, 0.04)
@@ -340,6 +355,8 @@ func _environment() -> void:
 	sun.directional_shadow_max_distance = 90.0
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	sun.shadow_blur = 1.5
+	if not "--high" in OS.get_cmdline_user_args():
+		sun.directional_shadow_max_distance = 45.0  # laptop: shadows nearer (a forest's shadows cost a third of the frame)
 	add_child(sun)
 	rain = preload("res://scripts/rain.gd").new()
 	add_child(rain)

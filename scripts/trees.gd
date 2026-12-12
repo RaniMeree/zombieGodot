@@ -79,9 +79,18 @@ func _scan() -> void:
 			seen[id] = true
 			for f in felled:
 				_fold(h, Vector2(f[0], f[1]), 1.0)
+		var nt = get_tree().get_first_node_in_group("near_trees")
 		for i in range(mm.instance_count):
 			var t := mm.get_instance_transform(i)
 			var s: float = t.basis.y.length()
+			if s <= 0.01 and nt:  # a real tree stands in its place (near_trees.gd)
+				var o = nt.original(h, i)
+				if o != null:
+					t = o
+					s = t.basis.y.length()
+					for f in felled:
+						if Vector2(f[0] - t.origin.x, f[1] - t.origin.z).length() < 0.45:
+							s = 0.0
 			if s > 0.01:
 				trunks.append([Vector2(t.origin.x, t.origin.z), s, h])
 
@@ -165,6 +174,9 @@ func fell(tr) -> void:
 	for h in _holders():
 		_fold(h, at, tr[1])
 	trunks.erase(tr)
+	var nt = get_tree().get_first_node_in_group("near_trees")
+	if nt:
+		nt.refresh()
 	var n: int = 2 + (1 if randf() < 0.5 else 0) + roundi(clampf(float(tr[1]) - 1.0, 0.0, 1.0))
 	var got := 0
 	var loot := get_tree().get_first_node_in_group("loot")

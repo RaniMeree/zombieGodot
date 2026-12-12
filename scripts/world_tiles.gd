@@ -812,8 +812,8 @@ static func _clump(st: SurfaceTool, c: Vector3, r: Vector3, rng: RandomNumberGen
 	var sm := SphereMesh.new()
 	sm.radius = 0.5
 	sm.height = 1.0
-	sm.radial_segments = 14
-	sm.rings = 8
+	sm.radial_segments = 9  # thousands of these stand in a forest: kept light (a laptop drew 12 million triangles)
+	sm.rings = 5
 	var arr := sm.get_mesh_arrays()
 	var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
 	var idx: PackedInt32Array = arr[Mesh.ARRAY_INDEX]
@@ -851,21 +851,21 @@ static func crown_mesh(box: AABB, seed_i: int) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	_clump(st, c, r * 0.72, rng, top, bot)
-	var nc := 7
+	var nc := 4
 	var spots: Array = []
 	for i in range(nc):
 		var a := TAU * (i + rng.randf() * 0.5) / nc
 		var up := rng.randf_range(-0.25, 0.6)
 		var d := Vector3(cos(a), up, sin(a)).normalized()
 		var at := c + d * r * 0.42
-		spots.append([at, rng.randf_range(0.42, 0.55)])
+		spots.append([at, rng.randf_range(0.5, 0.62)])
 		_clump(st, at, r * float(spots[-1][1]), rng, top, bot)
 	st.set_material(foliage())
 	var out := st.commit()
 	# small leaf cards on the clumps' surfaces, facing out
 	var st2 := SurfaceTool.new()
 	st2.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var n := 90
+	var n := 44
 	for i in range(n):
 		var y := 1.0 - 1.7 * (i + 0.5) / n
 		var rr := sqrt(maxf(0.0, 1.0 - y * y))
