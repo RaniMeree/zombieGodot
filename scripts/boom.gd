@@ -131,6 +131,64 @@ func _noise(at: Vector3, r: float) -> void:
 		zm.alert(at, r)
 
 
+# ---------- making (the backpack: Make) ----------
+
+const AMMO_IDS := ["ammo9", "shells", "ammo556"]
+
+## A molotov (bottle, rag, fuel can), a pipe bomb (a pipe and 6 rounds of any ammo,
+## emptied for the powder), a timer bomb (an alarm clock and a pipe bomb), or a fur
+## coat (3 hides and a sewing kit).
+func make(id: String) -> void:
+	var inv = player.inv
+	var out: String = str(preload("res://scripts/items.gd").item(id).get("make", ""))
+	var need: Array = []
+	match out:
+		"molotov":
+			for k in ["rag", "fuel"]:
+				if inv.count(k) <= 0:
+					need.append(k)
+		"pipebomb":
+			var ammo := 0
+			for k in AMMO_IDS:
+				ammo += inv.count(k)
+			if ammo < 6:
+				need.append("6 rounds of any ammo (you have %d)" % ammo)
+		"timerbomb":
+			if inv.count("pipebomb") <= 0:
+				need.append("pipe bomb")
+		"furcoat":
+			if inv.count("hide") < 3:
+				need.append("3 animal hides (you have %d)" % inv.count("hide"))
+			if inv.count("sewing") <= 0:
+				need.append("sewing kit")
+		_:
+			return
+	if not need.is_empty():
+		_say("To make a %s you need: %s" % [out, ", ".join(need)])
+		return
+	match out:
+		"molotov":
+			inv.remove(id, 1)
+			inv.remove("rag", 1)
+			inv.remove("fuel", 1)
+		"pipebomb":
+			inv.remove(id, 1)
+			var n := 6
+			for k in AMMO_IDS:
+				var take: int = mini(n, inv.count(k))
+				if take > 0:
+					inv.remove(k, take)
+					n -= take
+		"timerbomb":
+			inv.remove(id, 1)
+			inv.remove("pipebomb", 1)
+		"furcoat":
+			inv.remove("hide", 3)
+			inv.remove("sewing", 1)
+	inv.give(out)
+	_say(("%s ready. Q to hold it, click to throw. Very loud: they all come" % NAMES[out]) if NAMES.has(out) else "Fur coat ready: the warmest thing you can wear")
+
+
 # ---------- throwing ----------
 
 ## Where the throw would land: where you aim on the ground, 14 m at most.

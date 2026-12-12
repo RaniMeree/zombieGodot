@@ -316,8 +316,14 @@ func _action(id: String) -> String:
 
 func _use(id: String) -> void:
 	var it := I.item(id)
-	if player.weapons.DATA.has(id):
+	if player.weapons.DATA.has(id) or player.weapons.BOOM.is_throw(id):
 		player.weapons.hold("fists" if player.weapons.current == id else id)
+		return
+	if it.has("make"):
+		var bm := get_tree().get_first_node_in_group("boom")
+		if bm:
+			bm.make(id)
+		refresh()
 		return
 	if it.has("use"):
 		player.inv.remove(id)
