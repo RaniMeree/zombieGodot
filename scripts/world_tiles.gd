@@ -488,6 +488,8 @@ func _kinds_from(base: String) -> Dictionary:
 	var list := src.find_children("*", "MeshInstance3D", true, false)
 	for i in range(mini(list.size(), order.size())):
 		var m := list[i] as MeshInstance3D
+		if SMOOTH_KINDS.has(str(order[i])):
+			m.mesh = _smoothed(m.mesh)
 		var ms: Array = []
 		for s in range(m.mesh.get_surface_count()):
 			var stub := m.mesh.surface_get_material(s)
@@ -499,6 +501,32 @@ func _kinds_from(base: String) -> Dictionary:
 			m.mesh.surface_set_material(s, mat)
 		out[order[i]] = [m.mesh, ms]
 	src.free()
+	return out
+
+
+## Round things drawn with smooth shading, not as sharp-edged facets: tree crowns,
+## fir layers, rocks, bushes, fruit, mushroom caps, hay bales.
+const SMOOTH_KINDS := {"crown0": 1, "crown1": 1, "crown2": 1, "crown3": 1, "cone0": 1, "cone1": 1, "cone2": 1,
+	"rock": 1, "lump": 1, "fruit": 1, "cap": 1, "hay": 1, "log": 1, "trunk": 1, "stick": 1}
+
+
+## The same shape with its corners shared, so the light bends smoothly over it.
+func _smoothed(mesh: Mesh) -> Mesh:
+	var out := ArrayMesh.new()
+	for s in range(mesh.get_surface_count()):
+		var arr := mesh.surface_get_arrays(s)
+		var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+		var idx = arr[Mesh.ARRAY_INDEX]
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var n := (idx as PackedInt32Array).size() if idx != null and (idx as PackedInt32Array).size() > 0 else v.size()
+		for k in range(n):
+			var p: Vector3 = v[idx[k]] if idx != null and (idx as PackedInt32Array).size() > 0 else v[k]
+			st.add_vertex(p.snapped(Vector3.ONE * 0.0005))  # same corner, same point
+		st.index()
+		st.generate_normals()
+		st.commit(out)
+		out.surface_set_material(out.get_surface_count() - 1, mesh.surface_get_material(s))
 	return out
 
 

@@ -303,14 +303,17 @@ func _environment() -> void:
 	env.ssao_radius = 1.2
 	env.ssao_intensity = 2.0
 	env.adjustment_enabled = true
-	env.adjustment_contrast = 1.08
-	env.adjustment_saturation = 1.05
+	env.adjustment_contrast = 1.1
+	env.adjustment_saturation = 1.15
+	env.ssil_enabled = true  # light bouncing off walls and ground onto what is near (colour in the shade)
+	env.ssil_intensity = 0.8
 	env.background_mode = Environment.BG_SKY
 	env.background_color = Color(0.42, 0.44, 0.47) if day else Color(0.025, 0.03, 0.04)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	env.ambient_light_color = Color(0.55, 0.57, 0.6) if day else Color(0.38, 0.42, 0.52)
 	env.ambient_light_energy = 0.7 if day else 0.16
-	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.tonemap_mode = Environment.TONE_MAPPER_ACES  # the browser game's ACES look
+	env.tonemap_white = 6.0
 	env.tonemap_exposure = 1.0 if day else 1.25
 	env.glow_enabled = not "--no-glow" in OS.get_cmdline_user_args()
 	for a in OS.get_cmdline_user_args():
@@ -329,7 +332,7 @@ func _environment() -> void:
 	sun.light_energy = 0.55 if day else 0.07
 	sun.light_color = Color(0.85, 0.88, 0.95) if day else Color(0.6, 0.7, 1.0)
 	sun.shadow_enabled = true
-	sun.directional_shadow_max_distance = 70.0
+	sun.directional_shadow_max_distance = 90.0
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	sun.shadow_blur = 1.5
 	add_child(sun)
@@ -385,22 +388,24 @@ func _sky(dt: float) -> void:
 	var w: Dictionary = clock.wx()
 	wx_light += (float(w.light) - wx_light) * (1.0 if dt == 0.0 else minf(1.0, dt * 0.3))
 	var l := wx_light
-	var day_bg := Color(0.42, 0.44, 0.47) * (0.55 + 0.45 * l)
+	var day_bg := Color(0.55, 0.6, 0.66) * (0.55 + 0.45 * l)
 	env.background_color = day_bg.lerp(Color(0.025, 0.03, 0.04), d)
 	if sky_mat:  # the sky darkens with the night and the weather
 		var sk := (1.0 - d) * (0.55 + 0.45 * l)
-		sky_mat.sky_top_color = Color(0.02, 0.025, 0.035).lerp(Color(0.36, 0.42, 0.5), sk)
-		sky_mat.sky_horizon_color = Color(0.03, 0.035, 0.045).lerp(Color(0.6, 0.62, 0.64), sk)
+		sky_mat.sky_top_color = Color(0.02, 0.025, 0.035).lerp(Color(0.38, 0.5, 0.66).lerp(Color(0.42, 0.46, 0.5), 1.0 - l), sk)
+		sky_mat.sky_horizon_color = Color(0.03, 0.035, 0.045).lerp(Color(0.74, 0.77, 0.8).lerp(Color(0.62, 0.64, 0.66), 1.0 - l), sk)
 		sky_mat.ground_horizon_color = sky_mat.sky_horizon_color * 0.75
 		sky_mat.ground_bottom_color = sky_mat.sky_horizon_color * 0.3
 	env.fog_light_color = env.background_color
-	env.ambient_light_color = Color(0.55, 0.57, 0.6).lerp(Color(0.38, 0.42, 0.52), d)
-	env.ambient_light_energy = lerpf(0.7 * (0.6 + 0.4 * l), 0.16, d)
-	env.tonemap_exposure = lerpf(1.0, 1.25, d)
+	# Day as the browser game lit it: a bright sky light from above (its hemisphere light,
+	# warm-grey ground bounce) and a strong warm sun; grey and flat only when it is overcast.
+	env.ambient_light_color = Color(0.84, 0.88, 0.93).lerp(Color(0.38, 0.42, 0.52), d)
+	env.ambient_light_energy = lerpf(0.95 * (0.6 + 0.4 * l), 0.16, d)
+	env.tonemap_exposure = lerpf(1.15, 1.35, d)
 	env.glow_intensity = lerpf(0.0, 0.6, d)
-	env.fog_density = lerpf(0.008 + 0.012 * (1.0 - l), 0.03, d)
-	sun.light_energy = lerpf(1.1 * (0.35 + 0.65 * l), 0.07, d)
-	sun.light_color = Color(0.85, 0.88, 0.95).lerp(Color(0.6, 0.7, 1.0), d)
+	env.fog_density = lerpf(0.0035 + 0.012 * (1.0 - l), 0.03, d)
+	sun.light_energy = lerpf(2.1 * (0.3 + 0.7 * l), 0.07, d)
+	sun.light_color = Color(1.0, 0.945, 0.86).lerp(Color(0.6, 0.7, 1.0), d)
 	var on := d > 0.35
 	if street_lights.size() > 0 and (street_lights[0] as Light3D).visible != on:
 		for s in street_lights:
