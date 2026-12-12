@@ -47,6 +47,7 @@ var cam_pitch: Node3D
 var arm: SpringArm3D
 var cam: Camera3D
 var hvel := Vector3.ZERO
+var in_car = null  # the car you drive (cars.gd state), or null
 var climb_path := PackedVector3Array()  # taking the stairs (floors.gd): walked point to point, no physics
 var climb_t := 0.0
 var climb_dur := 2.6
@@ -252,6 +253,9 @@ func kick(k: float) -> void:
 func take_damage(n: float) -> void:
 	if not alive or shield_t > 0.0:
 		return
+	if in_car != null:  # they claw at the bodywork instead
+		in_car.hp = maxf(0.0, float(in_car.hp) - n * 0.1)
+		return
 	hurt_t = 0.4
 	surv.bitten()
 	lose(n * (0.6 if inv.count("vest") > 0 else 1.0) * (1.0 - inv.armor()))
@@ -304,6 +308,8 @@ func _climb_step(dt: float) -> void:
 
 
 func _physics_process(dt: float) -> void:
+	if in_car != null:
+		return  # cars.gd drives you
 	if not climb_path.is_empty():
 		_climb_step(dt)
 		return
@@ -391,7 +397,7 @@ func _process(dt: float) -> void:
 	cam_yaw.rotation.y = yaw
 	cam_pitch.rotation.x = pitch
 	var k := minf(1.0, dt * 10.0)
-	arm.spring_length = lerpf(arm.spring_length, 1.3 if aiming else 2.6, k)
+	arm.spring_length = lerpf(arm.spring_length, 6.5 if in_car != null else (1.3 if aiming else 2.6), k)
 	arm.position.x = lerpf(arm.position.x, 0.65 if aiming else 0.5, k)
 	cam.fov = lerpf(cam.fov, 50.0 if aiming else 70.0, k)
 	cam_pitch.position.y = lerpf(cam_pitch.position.y, 1.15 if sneaking else 1.6, k)

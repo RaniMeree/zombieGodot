@@ -834,7 +834,7 @@ func _process(dt: float) -> void:
 				if contact and d < 0.85 and z.attack_t <= 0.0 and z.hit_t <= 0.0 and not _wall_between(z, pp):
 					z.attack_t = 0.8 if f > 0.0 else 1.1
 					player.take_damage(14.0 if f > 0.0 else 10.0)
-					if held == null and player.alive and z.no_grab < now and randf() < (0.4 if f > 0.0 else 0.25):
+					if held == null and player.alive and player.in_car == null and z.no_grab < now and randf() < (0.4 if f > 0.0 else 0.25):
 						_grab(z)
 		if not z.chasing and (z.last_at != Vector2.INF or z.noise_at != Vector2.INF):
 			# Lost you: goes to where it last saw or heard you, then shuffles round there looking.

@@ -74,6 +74,13 @@ func _ready() -> void:
 	fl.player = player
 	fl.add_to_group("floors")
 	add_child(fl)
+	# Cars, boats and bikes (cars.gd).
+	var cr := preload("res://scripts/cars.gd").new()
+	cr.name = "Cars"
+	cr.world = self
+	cr.player = player
+	cr.add_to_group("cars")
+	add_child(cr)
 
 
 ## The material tables: one per export session (export_out/mats/*.json), names

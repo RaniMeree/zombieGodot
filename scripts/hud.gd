@@ -170,6 +170,14 @@ func _process(_dt: float) -> void:
 			var st: String = fl.hint()
 			if st != "":
 				prompt.text = st
+		var crs := get_tree().get_first_node_in_group("cars")
+		if crs and not (bp and bp.visible) and player.alive:
+			var ch: String = crs.hint()
+			if ch != "" and prompt.text == "":
+				prompt.text = ch
+			var dl: String = crs.hud_line()
+			if dl != "":
+				prompt.text = dl
 		toasts.position = Vector2(vp.x - 440.0, 150.0)
 		var tl: Array = []
 		for n in notes.duplicate():

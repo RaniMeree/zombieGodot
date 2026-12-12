@@ -13,6 +13,7 @@ import { GLTFExporter } from "three/addons/exporters/GLTFExporter.js";
 import { FarCull } from "/src/cull.js";
 import { mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
 import { boxes } from "/src/collide.js";
+import { cars } from "/src/cars.js";
 
 export const TILE = 120, GX0 = -5040, GZ0 = -3240;
 export const tileOf = (x, z) => [Math.floor((x - GX0) / TILE), Math.floor((z - GZ0) / TILE)];
@@ -161,6 +162,7 @@ export function collect(root, skip = new Set()) {
   skip = new Set(skip);
   for (const c of root.children) { let m = false; c.traverse((q) => { if (q.isSkinnedMesh) m = true; }); if (m) skip.add(c); }   // bodies
   for (const sq of globalThis.game?.outer?.loaded?.values() || []) for (const o of sq.objs) skip.add(o);   // the outer land's own (exported apart)
+  for (const c of cars) skip.add(c.obj);   // cars, boats and bikes: they drive off (run_cars.mjs exports them apart)
   root.traverse((o) => {
     if (!o.isMesh || o.isSkinnedMesh || o.isInstancedMesh) return;
     for (let p = o; p; p = p.parent) if (!p.visible || skip.has(p) || p.userData.moves) return;
