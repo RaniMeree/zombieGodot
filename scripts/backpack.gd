@@ -325,6 +325,12 @@ func _use(id: String) -> void:
 		close()
 		fm.dig()
 		return
+	if id == "fishtrap":
+		var wa := get_tree().get_first_node_in_group("water")
+		if wa:
+			close()
+			wa.place_trap()
+			return
 	if id == "hen":
 		var an := get_tree().get_first_node_in_group("animals")
 		if an:

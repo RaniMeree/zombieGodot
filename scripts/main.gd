@@ -123,6 +123,12 @@ func _ready() -> void:
 		an.setup(player)
 		if sv.loaded_data.has("animals"):
 			an.load_state(sv.loaded_data.animals)
+		var wa := preload("res://scripts/water.gd").new()
+		wa.add_to_group("water")
+		add_child(wa)
+		wa.setup(player)
+		if sv.loaded_data.has("traps"):
+			wa.load_state(sv.loaded_data.traps)
 		var hud := preload("res://scripts/hud.gd").new()
 		hud.player = player
 		if "--pose" in args:

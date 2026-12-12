@@ -175,6 +175,11 @@ func _process(_dt: float) -> void:
 			var fh: String = fmh.hint()
 			if fh != "":
 				prompt.text = fh
+		var wah := get_tree().get_first_node_in_group("water")
+		if wah and not (bp and bp.visible) and player.alive:
+			var wh: String = wah.hint()
+			if wh != "":
+				prompt.text = wh
 		var anh := get_tree().get_first_node_in_group("animals")
 		if anh and not (bp and bp.visible) and player.alive:
 			var ah: String = anh.hint()
@@ -199,7 +204,7 @@ func _process(_dt: float) -> void:
 		toasts.text = "\n".join(tl)
 	if not stats.visible:
 		return
-	stats.text = "%d fps  (%.1f ms a frame)\ndraw calls %d   objects %d\nvideo mem %.0f MB   static mem %.0f MB\n%s\nWASD move, Shift run, Alt sneak, Space jump, right mouse aim, click attack, Q switch, R reload, E search / sleep / player, Enter chat, Y accept, Tab backpack, N skip to dusk/dawn, F light, Esc mouse, F3 hide" % [
+	stats.text = "%d fps  (%.1f ms a frame)\ndraw calls %d   objects %d\nvideo mem %.0f MB   static mem %.0f MB\n%s\nWASD move, Shift run, Alt sneak, Space jump, right mouse aim, click attack, Q switch, R reload, E search / sleep / player, Enter chat, Y accept, Tab backpack, N skip to dusk/dawn, F light or car, C fire, Esc mouse, F3 hide" % [
 		Engine.get_frames_per_second(),
 		1000.0 / maxf(1.0, Engine.get_frames_per_second()),
 		Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),

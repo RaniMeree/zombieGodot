@@ -20,6 +20,7 @@ const MAX_EXTRA := 3
 
 var player
 var clock  # world_clock.gd
+var warm := false  # by a fire (water.gd)
 var indoor: Array = []  # Rect2s of the walk-in rooms (a roof over you)
 var beds: Array = []    # Vector3s
 var calm_t := 10.0
@@ -201,17 +202,19 @@ func _cold(dt: float) -> void:
 	if under_roof:
 		env = air * 0.45 + 11.0
 		wind = 0.0
+	if warm:  # by a fire
+		env = maxf(env + 16.0, 24.0)
 	if not under_roof and w.has("wet"):
 		wet = minf(1.0, wet + dt * float(w.wet))
 	else:
-		wet = maxf(0.0, wet - dt * 0.004)
+		wet = maxf(0.0, wet - dt * (0.02 if warm else 0.004))
 	var comfort: float = 24.0 - 34.0 * player.inv.warmth() + 10.0 * wet + wind
 	var cold := comfort - env
 	if cold > 5.0:
 		temp -= dt * (cold - 5.0) * 0.00035
 		player.food = maxf(0.0, player.food - dt * 0.005)  # shivering burns food
 	elif cold < 2.0:
-		temp = minf(37.0, temp + dt * 0.02)
+		temp = minf(37.0, temp + dt * (0.05 if warm else 0.02))
 	temp = maxf(29.9, temp)
 	cold_mul = 0.7 if temp < 33.5 else (0.85 if temp < 35.0 else 1.0)
 	if temp < 33.0:

@@ -82,6 +82,9 @@ func write() -> void:
 	var fm := get_tree().get_first_node_in_group("farm")
 	if fm:
 		d["plots"] = fm.save_state()
+	var wa := get_tree().get_first_node_in_group("water")
+	if wa:
+		d["traps"] = wa.save_state()
 	var an := get_tree().get_first_node_in_group("animals")
 	if an:
 		d["animals"] = an.save_state()
