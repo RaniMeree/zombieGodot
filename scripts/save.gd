@@ -91,6 +91,9 @@ func write() -> void:
 	var qus := get_tree().get_first_node_in_group("quest")
 	if qus:
 		d["quest"] = qus.save_state()
+	var bom := get_tree().get_first_node_in_group("boom")
+	if bom and not bom.tanks_gone.is_empty():
+		d["tanks"] = bom.tanks_gone.keys()
 	var trs := get_tree().get_first_node_in_group("trees")
 	if trs:
 		d["felled"] = trs.save_state()

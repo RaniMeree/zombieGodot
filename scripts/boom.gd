@@ -8,6 +8,7 @@ extends Node3D
 ## catch fire, burn for about 6 s and can light up others they bump into.
 ## Hold one (Q or the backpack) and click: it lands where you aim, 14 m at most.
 
+const WT = preload("res://scripts/world_tiles.gd")
 const R_BLAST := 5.0
 const R_FIRE := 2.3
 const FIRE_TIME := 8.0
@@ -51,6 +52,8 @@ func setup(p) -> void:
 	add_child(ring)
 	if "--boom" in OS.get_cmdline_user_args():
 		get_tree().create_timer(5.0).timeout.connect(_test)
+	if "--tanks" in OS.get_cmdline_user_args():
+		get_tree().create_timer(9.0).timeout.connect(_test_tanks)
 
 
 static func is_throw(id: String) -> bool:
@@ -286,6 +289,7 @@ func _rocket(o: Dictionary, dt: float) -> void:
 # ---------- what happens where it lands ----------
 
 func blast(at: Vector3, power := 1.0) -> void:
+	_tank_chain(at, 3.0 * power)
 	var r := R_BLAST * power
 	# A fireball, a flash, a black mark on the ground and smoke rising for a while.
 	var ball := MeshInstance3D.new()
@@ -455,6 +459,7 @@ func _process(dt: float) -> void:
 		return
 	show_ring(BOOM_HELD())
 	_burn(dt)
+	_tanks_tick(dt)
 	for o in live.duplicate():
 		o.t += dt
 		match o.kind:
@@ -619,3 +624,145 @@ func _test() -> void:
 		if o.kind == "rocket":
 			rk += 1
 	print("BOOM rockets still flying after 2 s: ", rk)
+
+
+# ---------- propane tanks (boom.js placeTanks / shotThrough) ----------
+# One house in six or so has a gas bottle against its side wall (the same ones every
+# time, by a seeded roll down the house list). A shot (or a blast) sets it off: a
+# blast and a fire. Gone for good once it went up (saved).
+
+class Tank extends Node3D:
+	var mgr
+	var t: Dictionary
+
+	func shot_hit(_dmg: float, _at: Vector3, _dir: Vector3) -> void:
+		mgr.pop_tank(t)
+
+	func melee_hit(_dmg: float, _crit: float, _sneak: bool, _dir: Vector3) -> void:
+		pass
+
+
+var tanks: Array = []  # {pos, gone, node}
+var tanks_gone := {}  # "x_z" -> true
+var t_tanks := 0.0
+
+
+func place_tanks() -> void:
+	var dr := get_tree().get_first_node_in_group("doors")
+	if dr == null:
+		return
+	var rs := [7]
+	var rnd := func() -> float:
+		rs[0] = (int(rs[0]) * 16807) % 2147483647
+		return float(rs[0]) / 2147483647.0
+	var seen := {}
+	for h in dr.houses:
+		var key := "%d_%d" % [roundi(float(h.x0)), roundi(float(h.z0))]
+		if seen.has(key):
+			continue
+		seen[key] = true
+		if rnd.call() > 0.16:
+			continue
+		var x: float = float(h.x0) + float(h.w) + 0.7
+		var z: float = float(h.z0) + 0.8 + rnd.call() * maxf(0.0, float(h.d) - 1.6)
+		var k := "%d_%d" % [roundi(x * 10.0), roundi(z * 10.0)]
+		var g := WT.to_godot(x, z)
+		tanks.append({"pos": Vector3(g.x, 0.0, g.z), "key": k, "gone": tanks_gone.has(k), "node": null})
+
+
+func _tank_node(t: Dictionary) -> void:
+	var n := Tank.new()
+	n.mgr = self
+	n.t = t
+	n.add_to_group("hittable")
+	n.position = t.pos
+	var body := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = 0.22
+	cm.bottom_radius = 0.22
+	cm.height = 0.75
+	body.mesh = cm
+	body.material_override = _m(Color("#d8d4c8"))
+	body.position.y = 0.42
+	n.add_child(body)
+	var top := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 0.22
+	sm.height = 0.44
+	sm.is_hemisphere = true
+	top.mesh = sm
+	top.material_override = body.material_override
+	top.position.y = 0.8
+	n.add_child(top)
+	var valve := MeshInstance3D.new()
+	var vm := CylinderMesh.new()
+	vm.top_radius = 0.05
+	vm.bottom_radius = 0.05
+	vm.height = 0.1
+	valve.mesh = vm
+	valve.material_override = _m(Color("#3a3e42"))
+	valve.position.y = 1.0
+	n.add_child(valve)
+	var sb := StaticBody3D.new()
+	var cs := CollisionShape3D.new()
+	var sh := CylinderShape3D.new()
+	sh.radius = 0.24
+	sh.height = 1.0
+	cs.shape = sh
+	cs.position.y = 0.5
+	sb.add_child(cs)
+	n.add_child(sb)
+	add_child(n)
+	t.node = n
+
+
+func pop_tank(t: Dictionary) -> void:
+	if t.gone:
+		return
+	t.gone = true
+	tanks_gone[t.key] = true
+	if t.node != null:
+		t.node.queue_free()
+		t.node = null
+	blast(t.pos, 1.1)
+	fire_at(t.pos)
+
+
+## A blast near a tank sets it off too (a chain of them goes up one after another).
+func _tank_chain(at: Vector3, r: float) -> void:
+	for t in tanks:
+		if not t.gone and Vector2(t.pos.x - at.x, t.pos.z - at.z).length() < r:
+			get_tree().create_timer(0.25).timeout.connect(pop_tank.bind(t))
+
+
+func _tanks_tick(dt: float) -> void:
+	t_tanks -= dt
+	if t_tanks > 0.0:
+		return
+	t_tanks = 1.0
+	if tanks.is_empty():
+		place_tanks()
+	var g: Vector3 = player.global_position
+	for t in tanks:
+		var near: bool = not t.gone and absf(t.pos.x - g.x) < 70.0 and absf(t.pos.z - g.z) < 70.0
+		if near and t.node == null:
+			_tank_node(t)
+		elif not near and t.node != null:
+			t.node.queue_free()
+			t.node = null
+
+
+func _test_tanks() -> void:
+	_tanks_tick(1.0)
+	var near: Array = []
+	for t in tanks:
+		if t.node != null:
+			near.append(t)
+	print("TANKS ", tanks.size(), " placed, ", near.size(), " near you")
+	if near.is_empty():
+		return
+	var t: Dictionary = near[0]
+	player.global_position = t.pos + Vector3(4, 0.5, 0)
+	await get_tree().create_timer(1.0).timeout
+	t.node.shot_hit(30.0, t.pos, Vector3.LEFT)
+	print("TANKS shot: gone ", t.gone, "  saved ", tanks_gone.size())

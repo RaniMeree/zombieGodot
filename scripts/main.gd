@@ -178,6 +178,8 @@ func _ready() -> void:
 		bo.add_to_group("boom")
 		add_child(bo)
 		bo.setup(player)
+		for k in sv.loaded_data.get("tanks", []):
+			bo.tanks_gone[str(k)] = true
 		var wn := preload("res://scripts/windows.gd").new()
 		wn.add_to_group("windows")
 		add_child(wn)
