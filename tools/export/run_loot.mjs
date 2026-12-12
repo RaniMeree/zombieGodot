@@ -13,7 +13,7 @@ if (!got.done.includes("home")) {
   got.list.push(...JSON.parse(readFileSync("../../export_out/cont_part.json", "utf8")));
   got.done.push("home"); writeFileSync(PART, JSON.stringify(got));
 }
-const ids = run(`const L = await import("/src/land.js"); return [...L.TOWNS.filter((t) => t.late && t.id !== "B").map((t) => t.id), ...L.PLACES.map((p) => p.id)];`);
+const ids = run(`const L = await import("/src/land.js"); return [...L.TOWNS.filter((t) => t.late).map((t) => t.id), ...L.PLACES.map((p) => p.id)];`);
 for (const id of ids) {
   if (got.done.includes(id)) continue;
   const heap = run("return performance.memory.usedJSHeapSize / 1e6 | 0;");

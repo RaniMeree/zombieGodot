@@ -12,6 +12,9 @@ const RANGE := 1  # squares around yours (3 x 3; the fog hides what is further)
 ## Where the browser game's City (town B) stood: the Godot City takes its place,
 ## so the world is moved to put that spot on the Godot City's centre.
 const CITY_AT := Vector2(-2063.0, 1163.0)
+## true: the browser game's City (exported like every other town, set "tB") stands here,
+## and the Godot-made City (city_gen.gd) is not used. Nothing is cut out for it.
+const OLD_CITY := true
 const CITY_HALF := Vector2(190.0, 160.0)  # the Godot City's own ground; the old world's things there are left out
 const STOREY := 3.2
 
@@ -138,6 +141,8 @@ static func floor_y(k: int) -> float:
 
 
 static func in_city(x: float, z: float, pad := 0.0) -> bool:
+	if OLD_CITY:
+		return false
 	return absf(x - CITY_AT.x) < CITY_HALF.x + pad and absf(z - CITY_AT.y) < CITY_HALF.y + pad
 
 

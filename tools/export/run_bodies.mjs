@@ -12,7 +12,9 @@ const big = (code) => {
 };
 console.log(JSON.stringify(await restart()));
 run(`globalThis.frontOf ||= () => {}; globalThis.budget ||= { out: { n: 15, drive: 4 }, park: { n: 35, drive: 6 } }; globalThis.pool ??= null; return 1;`);
-const ids = run(`const L = await import("/src/land.js"); return L.TOWNS.filter((t) => t.late && t.id !== "B").map((t) => t.id);`);
+// ONLY=B: just those towns, added to the bodies.json already made.
+const ONLY = process.env.ONLY ? process.env.ONLY.split(",") : null;
+const ids = ONLY || run(`const L = await import("/src/land.js"); return L.TOWNS.filter((t) => t.late && t.id !== "B").map((t) => t.id);`);
 const seen = new Set(), boxes = [];
 const GRAB = `if (ID === "none") { ex.uncull(); await new Promise((r) => setTimeout(r, 8000)); } const THREE = await import("three"); const out = []; const v = new THREE.Vector3(), q = new THREE.Quaternion(), e = new THREE.Euler();
   const root = globalThis.LATE_GROUPS?.[ID] || game.outer.scene;
@@ -23,7 +25,8 @@ const take = (id) => {
   if (!Array.isArray(list)) { console.log("grab failed", String(list).slice(0, 200)); return; }
   for (const b of list) { const k = b[0] + "," + b[1]; if (!seen.has(k)) { seen.add(k); boxes.push(b); } }
 };
-take("none");
+if (ONLY) for (const b of JSON.parse(readFileSync("../../export_out/bodies.json", "utf8"))) { seen.add(b[0] + "," + b[1]); boxes.push(b); }
+else take("none");
 console.log("w", boxes.length);
 for (const id of ids) {
   const heap = run("return performance.memory.usedJSHeapSize / 1e6 | 0;");

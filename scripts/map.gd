@@ -67,7 +67,8 @@ func setup(p) -> void:
 		return
 	img.convert(Image.FORMAT_RGBA8)
 	_paint_houses(img)
-	_paint_city(img)
+	if not WT.OLD_CITY:
+		_paint_city(img)
 	tex = ImageTexture.create_from_image(img)
 	print("Map: ", img.get_width(), "x", img.get_height())
 	if FileAccess.file_exists("res://assets/regions.json"):

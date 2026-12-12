@@ -8,8 +8,8 @@ import { restart } from "./chrome.mjs";
 const run = (code) => JSON.parse(execFileSync("node", ["cdp.mjs", "-e", code], { encoding: "utf8", maxBuffer: 1 << 26 }));
 console.log(JSON.stringify(await restart()));
 // --places: only the country places, added to the bottles.json already made.
-const PLACES = process.argv.includes("--places");
-const ids = run(PLACES ? `const L = await import("/src/land.js"); return L.PLACES.map((p) => p.id);` : `const L = await import("/src/land.js"); return L.TOWNS.filter((t) => t.late && t.id !== "B").map((t) => t.id);`);
+const PLACES = process.argv.includes("--places") || !!process.env.ONLY;
+const ids = process.env.ONLY ? process.env.ONLY.split(",") : run(PLACES ? `const L = await import("/src/land.js"); return L.PLACES.map((p) => p.id);` : `const L = await import("/src/land.js"); return L.TOWNS.filter((t) => t.late && t.id !== "B").map((t) => t.id);`);
 // The middle of each one is worked out while its mesh is in the scene (bottles.js settle()).
 const SETTLE = `const B = await import("/src/bottles.js"), THREE = await import("three"); B.bottlesInSwing(0, 0, 0, 0.1, 0);
   const r2 = (v) => Math.round(v * 1000) / 1000, out = [];
@@ -30,6 +30,11 @@ for (const id of ids) {
     return 1;`);
   if (r !== 1) { console.log("FAILED", id, String(r).slice(0, 200)); continue; }
   const n = keep(grab());
+  if (process.env.ONLY) {   // the City's lamps too (their pools of light at night): [x, y, z, colour, intensity, distance]
+    run(`const ex = await import("/export/export.js?v=2"), THREE = await import("three"), v = new THREE.Vector3(), out = [];
+      globalThis.LATE_GROUPS?.[${JSON.stringify(id)}]?.traverse((o) => { if (o.isPointLight || o.isSpotLight) { o.getWorldPosition(v); out.push([Math.round(v.x * 100) / 100, Math.round(v.y * 100) / 100, Math.round(v.z * 100) / 100, "#" + o.color.getHexString(), o.intensity, o.distance]); } });
+      await ex.post("lights_${id}.json", JSON.stringify(out)); return out.length;`);
+  }
   run(`const g = globalThis.LATE_GROUPS?.[${JSON.stringify(id)}]; if (g) { g.parent?.remove(g); g.traverse((o) => o.geometry?.dispose?.()); delete globalThis.LATE_GROUPS[${JSON.stringify(id)}]; } return 1;`);
   console.log(id, n);
 }

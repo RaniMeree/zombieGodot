@@ -3,6 +3,7 @@ extends Node3D
 ## light and fog, then starts either the player or the fps benchmark
 ## (run with `-- --bench`, optionally `--no-occ` to switch occlusion culling off).
 
+const WT = preload("res://scripts/world_tiles.gd")
 const CITY_SCENE := "res://scenes/city.scn"
 
 var city: Node3D
@@ -21,7 +22,10 @@ func _ready() -> void:
 	_setup_input()
 	var t0 := Time.get_ticks_usec()
 	var source := "baked"
-	if ResourceLoader.exists(CITY_SCENE):
+	if WT.OLD_CITY:
+		source = "browser game's City"
+		city = _old_city()
+	elif ResourceLoader.exists(CITY_SCENE):
 		city = (load(CITY_SCENE) as PackedScene).instantiate()
 	else:
 		source = "generated"
@@ -316,6 +320,33 @@ func _environment() -> void:
 
 func _process(dt: float) -> void:
 	_sky(dt)
+
+
+## The browser game's City is part of the exported world: this node only holds what the
+## rest of the game asks the City for (where to start, the story's first room) and its
+## street lamps (export_out/lights_B.json), amber pools at night.
+func _old_city() -> Node3D:
+	var c := Node3D.new()
+	c.name = "City"
+	var start := WT.to_godot(-2096.0, 1196.0)
+	c.set_meta("spawns", {"police": [start], "hotel": [WT.to_godot(-2239.0, 1176.0)], "flat": [start]})
+	c.set_meta("story", {"hotelBed": WT.to_godot(-2239.0, 1176.0)})
+	c.set_meta("interior_rects", [])
+	c.set_meta("containers", [])
+	var path := WT.DIR + "lights_B.json"
+	if FileAccess.file_exists(path):
+		var data = JSON.parse_string(FileAccess.get_file_as_string(path))
+		if data is Array:
+			for l in data:
+				var o := OmniLight3D.new()
+				var g := WT.to_godot(float(l[0]), float(l[2]))
+				o.position = Vector3(g.x, float(l[1]), g.z)
+				o.light_color = Color(str(l[3])).lerp(Color("#ffb060"), 0.5)  # the grim City's amber
+				o.light_energy = clampf(float(l[4]), 0.4, 2.5)
+				o.omni_range = clampf(float(l[5]) if float(l[5]) > 0.0 else 12.0, 6.0, 18.0)
+				o.shadow_enabled = false
+				c.add_child(o)
+	return c
 
 
 ## Day and night colours mixed by how dark it is, dimmed by the weather.

@@ -7,7 +7,7 @@ import { existsSync } from "node:fs";
 import { restart } from "./chrome.mjs";
 const run = (code) => JSON.parse(execFileSync("node", ["cdp.mjs", "-e", code], { encoding: "utf8", maxBuffer: 1 << 24 }));
 run(`globalThis.frontOf ||= () => {}; globalThis.budget ||= { out: { n: 15, drive: 4 }, park: { n: 35, drive: 6 } }; globalThis.pool ??= null; return 1;`);   // and Millbrook (towns.js buildMillbrook) uses `budget`, defined only in the City builder   // the browser game has a bug (towns.js buildFernley calls frontOf, defined only inside the Mining Town's builder): Fernley's shop-front trim is left out
-const ids = run(`const L = await import("/src/land.js"); return [...L.TOWNS.filter((t) => t.late && t.id !== "B").map((t) => t.id), ...L.PLACES.map((p) => p.id)];`);
+const ids = run(`const L = await import("/src/land.js"); return [...L.TOWNS.filter((t) => t.late).map((t) => t.id), ...L.PLACES.map((p) => p.id)];`);
 console.log("to export:", ids.join(" "));
 for (const id of ids) {
   if (existsSync(`../../export_out/done_${id}`)) continue;
