@@ -46,7 +46,108 @@ static func _cyl(p: Node3D, r_top: float, r_bot: float, length: float, at: Vecto
 	p.add_child(mi)
 
 
+## Real models (Poly Haven, CC0, assets/items) for these: [file, parts to keep (name
+## contains), parts to leave out, gun?, the span it is fitted to: guns [muzzle z, rear z,
+## bottom y], clubs and blades [bottom y, top y]].
+const REAL := {
+	"pistol": ["pistol", ["pistol_a", "slide_a", "hammer_a", "trigger_a"], [], true, [-0.17, 0.045, -0.085]],
+	"sniper50": ["rifle_bolt", [], ["bolt_b", "bullet"], true, [-1.02, 0.45, -0.1]],
+	"bat": ["bat", [], [], false, [-0.12, 0.78]],
+	"crowbar": ["crowbar", [], [], false, [-0.14, 0.62]],
+	"axe": ["hatchet", [], [], false, [-0.14, 0.7]],
+	"knife": ["machete", [], [], false, [-0.07, 0.33]],
+}
+static var _real_cache := {}
+
+
+static func _real(id: String) -> Node3D:
+	var r: Array = REAL[id]
+	if not _real_cache.has(id):
+		var doc := GLTFDocument.new()
+		var st := GLTFState.new()
+		if doc.append_from_file(ProjectSettings.globalize_path("res://assets/items/" + str(r[0]) + ".glb"), st) != OK:
+			return null
+		var src := doc.generate_scene(st) as Node3D
+		# the parts wanted, as [mesh, transform in the model]
+		var parts: Array = []
+		for mi in src.find_children("*", "MeshInstance3D", true, false):
+			var nm := str(mi.name)
+			var keep: bool = (r[1] as Array).is_empty()
+			for k in r[1]:
+				if nm.contains(k):
+					keep = true
+			for k in r[2]:
+				if nm.contains(k):
+					keep = false
+			if keep:
+				var xf := Transform3D.IDENTITY
+				var p: Node = mi
+				while p != null and p != src:
+					xf = (p as Node3D).transform * xf
+					p = p.get_parent()
+				parts.append([(mi as MeshInstance3D).mesh, xf])
+		src.free()
+		_real_cache[id] = parts
+	var parts2: Array = _real_cache[id]
+	if parts2.is_empty():
+		return null
+	# the model's box (and the handle's box: the lowest sixth, for clubs and blades)
+	var box := AABB()
+	var first := true
+	for pt in parts2:
+		var b: AABB = (pt[1] as Transform3D) * (pt[0] as Mesh).get_aabb()
+		box = b if first else box.merge(b)
+		first = false
+	var g := Node3D.new()
+	var inner := Node3D.new()
+	g.add_child(inner)
+	var span: Array = r[4]
+	var xf: Transform3D
+	if bool(r[3]):
+		# guns lie along +x in the files (muzzle +x): turn to -z, fit muzzle to rear
+		var k := (float(span[1]) - float(span[0])) / box.size.x
+		var rot := Basis(Vector3.UP, PI / 2.0)
+		xf = Transform3D(rot.scaled(Vector3.ONE * k), Vector3.ZERO)
+		var b2 := xf * box
+		xf.origin = Vector3(-b2.get_center().x, float(span[2]) - b2.position.y, float(span[0]) - b2.position.z)
+	else:
+		var k := (float(span[1]) - float(span[0])) / box.size.y
+		xf = Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * k), Vector3.ZERO)
+		var b2 := xf * box
+		# the handle at the hand: centre the bottom of it on the y axis
+		var hx := 0.0
+		var hz := 0.0
+		var hn := 0
+		for pt in parts2:
+			var arr := (pt[0] as Mesh).surface_get_arrays(0)
+			var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+			for i in range(0, v.size(), 3):
+				var q: Vector3 = xf * ((pt[1] as Transform3D) * v[i])
+				if q.y < b2.position.y + b2.size.y * 0.12:
+					hx += q.x
+					hz += q.z
+					hn += 1
+		var hc := Vector3(hx / maxi(hn, 1), 0, hz / maxi(hn, 1))
+		xf.origin = Vector3(-hc.x, float(span[0]) - b2.position.y, -hc.z)
+	inner.transform = xf
+	for pt in parts2:
+		var mi := MeshInstance3D.new()
+		mi.mesh = pt[0]
+		mi.transform = pt[1]
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		inner.add_child(mi)
+	return g
+
+
 static func make(id: String) -> Node3D:
+	if REAL.has(id):
+		var rg := _real(id)
+		if rg != null:
+			rg.name = id
+			if bool(REAL[id][3]):
+				var mz := Vector3(0, 0.035, -0.17) if id == "pistol" else Vector3(0, 0.06, -1.02)
+				_muzzle(rg, mz)
+			return rg
 	var g := Node3D.new()
 	g.name = id
 	var steel := _m(Color(0.64, 0.66, 0.68), 0.32, 0.85)

@@ -14,7 +14,7 @@ func _ready() -> void:
 	cam = Camera3D.new()
 	cam.fov = 40.0
 	get_tree().current_scene.add_child(cam)
-	for w in ["bat", "axe", "pistol", "shotgun", "rifle", "sniper50"]:
+	for w in ["bat", "axe", "knife", "crowbar", "pistol", "sniper50"]:
 		steps.append([w, false])
 		if w in ["pistol", "shotgun", "rifle", "sniper50"]:
 			steps.append([w, true])
@@ -26,9 +26,9 @@ func _process(_dt: float) -> void:
 		return
 	var s: Array = steps[i]
 	if wait == 0:
-		while player.weapons.current != s[0]:
-			player.weapons.cool = 0.0
-			player.weapons.switch(1)
+		if player.inv.count(s[0]) <= 0:
+			player.inv.give(s[0])
+		player.weapons.hold(s[0])
 		player.force_aim = s[1]
 	player.pitch = 0.0  # the real mouse must not tilt the aim in these shots
 	var p: Vector3 = player.global_position

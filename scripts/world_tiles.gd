@@ -549,16 +549,21 @@ static var real_lock := Mutex.new()
 
 
 ## A model from assets/nature as one mesh (its parts moved into place), cached.
-static func real_mesh(file: String, cluster := false) -> ArrayMesh:
+## Any glb as one mesh: real_mesh_at("res://assets/items/", "pistol").
+static func real_mesh_at(dir: String, file: String) -> ArrayMesh:
+	return real_mesh(file, false, dir)
+
+
+static func real_mesh(file: String, cluster := false, dir := NATURE) -> ArrayMesh:
 	real_lock.lock()
-	var ck := file + ("#c" if cluster else "")
+	var ck := dir + file + ("#c" if cluster else "")
 	if real_cache.has(ck):
 		real_lock.unlock()
 		return real_cache[ck]
 	var out: ArrayMesh = null
 	var doc := GLTFDocument.new()
 	var st := GLTFState.new()
-	if doc.append_from_file(ProjectSettings.globalize_path(NATURE + file + ".glb"), st) == OK:
+	if doc.append_from_file(ProjectSettings.globalize_path(dir + file + ".glb"), st) == OK:
 		var root := doc.generate_scene(st) as Node3D
 		out = ArrayMesh.new()
 		var parts := root.find_children("*", "MeshInstance3D", true, false)
