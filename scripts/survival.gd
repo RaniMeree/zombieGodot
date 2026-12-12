@@ -111,7 +111,9 @@ func eat(u: Dictionary) -> void:
 		player.water = maxf(0.0, player.water - 15.0)
 		say("You throw up. That was bad")
 	player.water = minf(100.0, player.water + float(u.get("water", 0)))
-	player.hp = minf(100.0, player.hp + float(u.get("hp", 0)))
+	if u.has("hp"):  # medicine heals more with First Aid
+		player.hp = minf(100.0, player.hp + float(u.hp) * (1.0 + 0.2 * player.skills.level("firstaid")))
+		player.skills.gain("firstaid", 6)
 
 
 func near_bed() -> bool:

@@ -34,6 +34,7 @@ var weapons  # weapons.gd
 var inv = preload("res://scripts/inventory.gd").new()  # the backpack
 var food := 100.0   # filled by eating; stage 7 makes them run down
 var water := 100.0
+var skills = preload("res://scripts/skills.gd").new()  # skills.gd
 var surv = preload("res://scripts/survival.gd").new()  # food, water, rest, cold, infection (stage 7)
 var moving_now := false
 var bot := "--bot" in OS.get_cmdline_user_args()
@@ -56,6 +57,8 @@ var climb_done := Callable()
 
 func _ready() -> void:
 	add_to_group("player")
+	inv.skills = skills
+	skills.say = _skill_say
 	collision_layer = 2
 	collision_mask = 1
 	floor_snap_length = 0.3
@@ -200,9 +203,16 @@ func _dress() -> void:
 			net.look = k
 
 
+func _skill_say(t: String) -> void:
+	if weapons:
+		weapons._say(t)
+
+
 ## A new survivor: the background's things (look.js applyPersona) and a map.
 func new_survivor(persona: String) -> void:
 	var p: Dictionary = LK.PERSONAS.get(persona, LK.PERSONAS.survivor)
+	if p.has("skill") and skills.level(p.skill) < 1:
+		skills.lv[p.skill] = 1
 	for it in p.items:
 		inv.give(it[0], it[1])
 	if inv.count("map") <= 0:
@@ -335,10 +345,12 @@ func _physics_process(dt: float) -> void:
 		stamina = minf(100.0, stamina + dt * (9.0 if moving else 18.0) * hungry * (0.5 + 0.5 * surv.energy / 100.0))
 	var top := 0.0
 	if moving:
-		top = SPRINT if sprint else (SNEAK if sneaking else (AIM_WALK if aiming else WALK * (0.8 if surv.energy < 15.0 else 1.0)))
+		top = SPRINT + 0.35 * skills.level("fitness") if sprint else (SNEAK if sneaking else (AIM_WALK if aiming else WALK * (0.8 if surv.energy < 15.0 else 1.0)))
 		top *= surv.cold_mul
 	moving_now = moving
 	sprinting_now = sprint
+	if sprint and alive:
+		skills.gain("fitness", dt * 0.6)
 	surv.tick(dt, moving, sprint, weapons.cool > 0.0)
 	var air := not is_on_floor()
 	var k := minf(1.0, dt * (1.2 if air else 14.0))

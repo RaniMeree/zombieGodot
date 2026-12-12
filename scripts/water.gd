@@ -94,7 +94,7 @@ func _ahead(d: float) -> Vector3:
 # ---------- fishing ----------
 
 func _start_fishing() -> void:
-	fishing = maxf(3.0, 5.0 + randf() * 4.0)
+	fishing = _cast_time()
 	fish_at = player.global_position
 	_say("Fishing (move to stop)")
 
@@ -118,19 +118,27 @@ func _fish_tick(dt: float) -> void:
 	fishing -= dt
 	if fishing > 0.0:
 		return
-	if randf() < 0.4:
-		if not player.inv.fits("rawfish"):
+	var lv: int = player.skills.level("fishing")
+	player.skills.gain("fishing", 2)
+	if randf() < 0.4 + 0.07 * lv:
+		var n := 2 if lv >= 3 and randf() < 0.3 else 1  # a good fisher sometimes lands a big one
+		if not player.inv.fits("rawfish", n):
 			_say("Caught one, but the backpack is full")
 			fishing = -1.0
 			return
-		player.inv.give("rawfish")
-		_say("Caught a fish! Casting again...")
+		player.inv.give("rawfish", n)
+		player.skills.gain("fishing", 4)
+		_say("A big one! (2 fish) Casting again..." if n > 1 else "Caught a fish! Casting again...")
 	else:
 		_say("Nothing bites... casting again")
 	if player.inv.count("rod") > 0 and near_water(player.global_position, EDGE):
-		fishing = maxf(3.0, 5.0 + randf() * 4.0)
+		fishing = _cast_time()
 	else:
 		fishing = -1.0
+
+
+func _cast_time() -> float:
+	return maxf(3.0, 5.0 + randf() * 4.0 - player.skills.level("fishing") * 0.6)
 
 
 func fill_bucket() -> void:
@@ -210,6 +218,7 @@ func empty_trap(t: Dictionary) -> void:
 		_say("Backpack full")
 		return
 	t.set = clock.t - (n - got) * _trap_every()  # what you couldn't carry stays in it
+	player.skills.gain("fishing", 3 * got)
 	_say("+%d fish from the trap" % got)
 
 

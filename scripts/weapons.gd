@@ -240,6 +240,7 @@ func _melee_land() -> void:
 				o.hit_t = 0.45
 				hits += 1
 	if hits > 0:
+		player.skills.gain("strength", hits)
 		_make_noise(from, 8.0)
 		if wear.has(current):
 			wear[current] -= 1

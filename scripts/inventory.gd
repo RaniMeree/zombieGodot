@@ -13,8 +13,11 @@ var bag := "oldbag"
 var worn := {}           # slot -> item id (top, bottom, shoes, hat, hands, neck)
 
 
+var skills = null  # skills.gd: each level of Strength carries 1 kg more
+
+
 func capacity() -> float:
-	return float(I.item(bag).get("bag", 12))
+	return float(I.item(bag).get("bag", 12)) + (skills.level("strength") if skills else 0)
 
 
 func weight() -> float:

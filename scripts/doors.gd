@@ -429,14 +429,16 @@ func board_up() -> void:
 	if not miss.is_empty():
 		_say("You need: " + ", ".join(miss))
 		return
-	_start("Nailing a board", 3.0, func():
+	var clv: int = player.skills.level("carpentry")
+	_start("Nailing a board", 3.0 - 0.35 * clv, func():
 		if d.boards.size() >= MAX_BOARDS or player.inv.count("plank") <= 0 or player.inv.count("nails") <= 0:
 			return
 		player.inv.remove("plank", 1)
 		player.inv.remove("nails", 1)
 		var n := Vector3(-_dir(d).z, 0.0, _dir(d).x)
 		d.out = 1.0 if n.dot(player.global_position - d.pos) > 0.0 else -1.0
-		d.boards.append(12.0)
+		d.boards.append(12.0 + 6.0 * clv)
+		player.skills.gain("carpentry", 6)
 		if d.node != null:
 			_board_mesh(d, d.boards.size() - 1)
 		changed[d.id] = true

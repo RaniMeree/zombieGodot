@@ -284,13 +284,15 @@ func board_up(w: Dictionary) -> void:
 	if not miss.is_empty():
 		_say("You need: " + ", ".join(miss))
 		return
-	_start("Nailing a board", 3.0, func():
+	var clv: int = player.skills.level("carpentry")
+	_start("Nailing a board", 3.0 - 0.35 * clv, func():
 		if w.boards.size() >= MAX_BOARDS or player.inv.count("plank") <= 0 or player.inv.count("nails") <= 0:
 			return
 		player.inv.remove("plank", 1)
 		player.inv.remove("nails", 1)
 		w.side = 1.0 if (player.global_position - w.pos).dot(_n(w)) > 0.0 else -1.0
-		w.boards.append(12.0)
+		w.boards.append(12.0 + 6.0 * clv)
+		player.skills.gain("carpentry", 6)
 		changed[w.id] = true
 		if w.node != null:
 			_board_mesh(w, w.boards.size() - 1)

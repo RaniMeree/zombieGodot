@@ -189,6 +189,12 @@ func refresh() -> void:
 		(b as Button).button_pressed = b.text == tab
 	var inv = player.inv
 	bag_title.text = "%s   %.1f / %.0f kg" % [I.item_name(inv.bag), inv.weight(), inv.capacity()]
+	var sk: Array = []  # your skills, the ones you have any of
+	for k in player.skills.SKILLS:
+		if player.skills.level(k) > 0:
+			sk.append("%s %d" % [player.skills.SKILLS[k].name, player.skills.level(k)])
+	if not sk.is_empty():
+		bag_title.text += "      " + ", ".join(sk)
 	var w: Array = []
 	for s in inv.worn:
 		w.append(I.item_name(inv.worn[s]))
@@ -324,6 +330,10 @@ func _use(id: String) -> void:
 	if fm and id == "shovel":
 		close()
 		fm.dig()
+		return
+	if it.has("manual"):
+		player.inv.remove(id, 1)
+		player.weapons._say(player.skills.read(str(it.manual)))
 		return
 	if id == "fishtrap":
 		var wa := get_tree().get_first_node_in_group("water")

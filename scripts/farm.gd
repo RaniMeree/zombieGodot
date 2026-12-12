@@ -309,7 +309,11 @@ func tend(p: Dictionary) -> void:
 		if id == "":
 			_say("No seeds. Look in sheds, garages, hardware stores")
 			return
+		if player.skills.level("farming") < 1:
+			_say("You don't know how to farm yet. " + ("Read your farming handbook first (backpack, Read)" if player.inv.count("manual_farm") > 0 else "A Farmer can, or read a farming handbook (sheds, hardware stores, school lockers)"))
+			return
 		player.inv.remove(CROPS[id].seed, 1)
+		player.skills.gain("farming", 2)
 		p.crop = id
 		p.grown = 0.0
 		p.wet = 0.0
@@ -323,7 +327,8 @@ func tend(p: Dictionary) -> void:
 		return
 	if progress(p) >= 1.0:
 		var c: Dictionary = CROPS[p.crop]
-		var n: int = int(c.n[0]) + randi() % (int(c.n[1]) - int(c.n[0]) + 1)
+		var n: int = int(c.n[0]) + randi() % (int(c.n[1]) - int(c.n[0]) + 1) + player.skills.level("farming") / 2  # a better farmer gets more
+		player.skills.gain("farming", 3)
 		var got := 0
 		while got < n and player.inv.fits(c.food):
 			player.inv.give(c.food)
@@ -449,6 +454,7 @@ func load_state(list: Array) -> void:
 ## Test hook (--farm): dig, plant, water, let 5 days pass (watering each day), harvest.
 func _test() -> void:
 	player.inv.give("shovel")
+	player.skills.lv["farming"] = 1
 	player.inv.give("seed_potato")
 	player.inv.give("water", 6)
 	var n0 := plots.size()

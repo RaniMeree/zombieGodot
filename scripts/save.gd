@@ -62,6 +62,8 @@ func load_into() -> bool:
 	if d.has("pos"):
 		player.position = Vector3(d.pos[0], d.pos[1] + 0.3, d.pos[2])
 		player.yaw = float(d.get("yaw", player.yaw))
+	if d.has("skills"):
+		player.skills.load_state(d.skills)
 	inv.changed.emit()
 	w.hold(str(d.get("hold", "fists")) if player.inv.count(str(d.get("hold", ""))) > 0 else "fists")
 	return true
@@ -82,6 +84,7 @@ func write() -> void:
 	var fm := get_tree().get_first_node_in_group("farm")
 	if fm:
 		d["plots"] = fm.save_state()
+	d["skills"] = player.skills.save_state()
 	var drs := get_tree().get_first_node_in_group("doors")
 	if drs:
 		d["doors"] = drs.save_state()
