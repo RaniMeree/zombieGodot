@@ -233,6 +233,7 @@ export function collect(root, skip = new Set()) {
     if (!o.isMesh || o.isSkinnedMesh || o.isInstancedMesh) return;
     for (let p = o; p; p = p.parent) if (!p.visible || skip.has(p) || p.userData.moves) return;
     if (o.renderOrder < 0 && o.material?.isShaderMaterial) return;   // the sky dome
+    if (o.material?.isShaderMaterial && o.material.blending === THREE.AdditiveBlending) return;   // sun through windows (sunlight.js): a glow Godot can't draw
     box3.setFromObject(o); if (box3.isEmpty()) return;
     box3.getCenter(cv3); box3.getSize(sv3);
     if (Math.max(sv3.x, sv3.z) / 2 > BIG) {

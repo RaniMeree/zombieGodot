@@ -200,6 +200,11 @@ func material(id: String, has_colors: bool) -> Material:
 		m.vertex_color_is_srgb = false
 	if bool(d.get("shader", false)) and m.albedo_texture == null:
 		m.albedo_color = Color(str(d.get("color", "#9aa0a0")))
+		# The sun coming in through home windows (sunlight.js: an added glow, see-through,
+		# both sides, no depth): drawn as solid grey slabs here, so leave it out.
+		if bool(d.get("transparent", false)) and d.get("depthWrite", true) == false and int(d.get("side", 0)) == 2:
+			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			m.albedo_color = Color(1, 0.86, 0.62, 0.0)
 	mats[key] = m
 	return m
 
