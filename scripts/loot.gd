@@ -36,9 +36,10 @@ func _world_spots() -> int:
 	var WT = preload("res://scripts/world_tiles.gd")
 	var n := 0
 	for c in list:
-		if int(c[2]) != 0 or WT.in_city(float(c[0]), float(c[1]), 4.0):
+		if WT.in_city(float(c[0]), float(c[1]), 4.0):
 			continue
 		var p: Vector3 = WT.to_godot(float(c[0]), float(c[1]))
+		p.y = WT.floor_y(int(c[2]))  # upstairs: on that floor
 		var k := Vector2i(floori(p.x / GCELL), floori(p.z / GCELL))
 		if not grid.has(k):
 			grid[k] = []
@@ -60,7 +61,7 @@ func nearest(at: Vector3, reach := REACH) -> Dictionary:
 				near.append_array(grid.get(k + Vector2i(di, dj), []))
 	for s in near:
 		var d: float = Vector2(s.pos.x - at.x, s.pos.z - at.z).length()
-		if d < bd and s.kind != "bed" and (s.items == null or not s.items.is_empty() or s.pile == null):
+		if d < bd and absf(s.pos.y - at.y) < 1.6 and s.kind != "bed" and (s.items == null or not s.items.is_empty() or s.pile == null):
 			bd = d
 			best = s
 	return best

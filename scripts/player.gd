@@ -47,6 +47,10 @@ var cam_pitch: Node3D
 var arm: SpringArm3D
 var cam: Camera3D
 var hvel := Vector3.ZERO
+var climb_path := PackedVector3Array()  # taking the stairs (floors.gd): walked point to point, no physics
+var climb_t := 0.0
+var climb_dur := 2.6
+var climb_done := Callable()
 
 
 func _ready() -> void:
@@ -264,7 +268,45 @@ func lose(n: float) -> void:
 		body.play_once("Death")
 
 
+## Walk the stairs: along `path` (Godot points) in `dur` seconds, then `done`.
+func climb(path: PackedVector3Array, dur: float, done: Callable) -> void:
+	climb_path = path
+	climb_t = 0.0
+	climb_dur = maxf(0.3, dur)
+	climb_done = done
+	hvel = Vector3.ZERO
+	velocity = Vector3.ZERO
+
+
+func _climb_step(dt: float) -> void:
+	climb_t += dt
+	var n := climb_path.size()
+	var lens := PackedFloat32Array([0.0])
+	for i in range(1, n):
+		lens.append(lens[i - 1] + climb_path[i].distance_to(climb_path[i - 1]))
+	var at := clampf(climb_t / climb_dur, 0.0, 1.0) * lens[n - 1]
+	var i := 1
+	while i < n - 1 and lens[i] < at:
+		i += 1
+	var seg := maxf(1e-4, lens[i] - lens[i - 1])
+	var p := climb_path[i - 1].lerp(climb_path[i], clampf((at - lens[i - 1]) / seg, 0.0, 1.0))
+	var d := climb_path[i] - climb_path[i - 1]
+	if Vector2(d.x, d.z).length() > 0.05:
+		model.rotation.y = lerp_angle(model.rotation.y, atan2(-d.x, -d.z), minf(1.0, dt * 10.0))
+	global_position = p
+	body.play("Walk", 1.0)
+	if climb_t >= climb_dur:
+		climb_path = PackedVector3Array()
+		var cb := climb_done
+		climb_done = Callable()
+		if cb.is_valid():
+			cb.call()
+
+
 func _physics_process(dt: float) -> void:
+	if not climb_path.is_empty():
+		_climb_step(dt)
+		return
 	var captured := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
 	aiming = alive and (Input.is_action_pressed("aim") or force_aim)
 	sneaking = alive and Input.is_action_pressed("sneak")

@@ -1,0 +1,286 @@
+extends Node3D
+## The browser game's upper floors (floors.js), from export_out/floors.json:
+## every building with stairs, its stair spots and the paths you climb, and the
+## rooms of each upper floor (f_<building>_<floor> squares). A child of World,
+## so positions are old-world metres.
+## - E at a stair spot takes the stairs (you walk them): up from the street,
+##   down upstairs, Shift+E up. A lift: E up a floor, Shift+E down.
+## - Near a building its floors are solid (a slab at each floor's height).
+## - Upstairs you see that floor's rooms; the other floors stay hidden.
+
+const WT = preload("res://scripts/world_tiles.gd")
+const NEAR := 70.0
+const FAR := 90.0
+
+var world  # world_tiles.gd
+var player
+var list: Array = []      # buildings (floors.json records) with "c": Vector2 centre
+var near := {}            # id -> {"body": StaticBody3D, "floors": {k: Node3D}}
+var shown: Node3D = null
+var t := 0.0
+var test := "--stairs" in OS.get_cmdline_user_args()
+
+
+func _ready() -> void:
+	var path := WT.DIR + "floors.json"
+	if not FileAccess.file_exists(path):
+		return
+	var data = JSON.parse_string(FileAccess.get_file_as_string(path))
+	if not data is Array:
+		return
+	for r in data:
+		if not r is Dictionary or (r.spots as Array).is_empty():
+			continue
+		var c := Vector2(float(r.spots[0][1]), float(r.spots[0][2]))
+		if r.rect != null:
+			c = Vector2(float(r.rect[0]) + float(r.rect[2]) * 0.5, float(r.rect[1]) + float(r.rect[3]) * 0.5)
+		r["c"] = c
+		var lvs: Array = []
+		for k in r.levels:
+			lvs.append(int(k))
+		r["levels"] = lvs
+		list.append(r)
+	print("Buildings with stairs: ", list.size())
+	if test:
+		get_tree().create_timer(12.0).timeout.connect(_test)
+
+
+## Where you are, in old-world metres (y: height over the old ground).
+func _here() -> Vector3:
+	return world.to_local(player.global_position)
+
+
+static func level_of(y: float) -> int:
+	if y < 1.6:
+		return 0
+	return maxi(1, roundi((y - 3.05) / 3.0) + 1)
+
+
+func _inside(r: Dictionary, p: Vector3) -> bool:
+	if r.rect != null:
+		var q: Array = r.rect
+		return p.x > float(q[0]) - 0.3 and p.x < float(q[0]) + float(q[2]) + 0.3 and p.z > float(q[1]) - 0.3 and p.z < float(q[1]) + float(q[3]) + 0.3
+	for s in r.spots:
+		if int(s[0]) > 0 and Vector2(p.x - float(s[1]), p.z - float(s[2])).length() < 6.0:
+			return true
+	return false
+
+
+func _process(dt: float) -> void:
+	if list.is_empty() or player == null:
+		return
+	var p := _here()
+	t -= dt
+	if t <= 0.0:
+		t = 0.5
+		_near(Vector2(p.x, p.z))
+	# Upstairs: show the floor you are on.
+	var want: Node3D = null
+	var lv := level_of(p.y)
+	if lv > 0:
+		for id in near:
+			var r: Dictionary = near[id].rec
+			if _inside(r, p) and int(lv) in r.levels:
+				want = _floor(id, lv)
+				break
+	if want != shown:
+		if shown and is_instance_valid(shown):
+			shown.visible = false
+		shown = want
+		if shown:
+			shown.visible = true
+
+
+## The buildings near you get their floors; far ones let go.
+func _near(at: Vector2) -> void:
+	for r in list:
+		var d: float = (r.c as Vector2).distance_to(at)
+		if d < NEAR and not near.has(r.id):
+			near[r.id] = {"rec": r, "body": _slabs(r), "floors": {}}
+		elif d > FAR and near.has(r.id):
+			var n: Dictionary = near[r.id]
+			n.body.queue_free()
+			for k in n.floors:
+				if n.floors[k]:
+					n.floors[k].queue_free()
+			near.erase(r.id)
+			shown = null if shown and not is_instance_valid(shown) else shown
+
+
+## The floors you stand on: one slab a floor over the building (towers and the
+## like, with no walls of their own here: a slab round each spot up there).
+func _slabs(r: Dictionary) -> StaticBody3D:
+	var body := StaticBody3D.new()
+	var tops := {}
+	for s in r.spots:
+		if int(s[0]) > 0:
+			tops[int(s[0])] = true
+	for k in r.levels:
+		tops[int(k)] = true
+	for k in tops:
+		var y := WT.floor_y(k)
+		if r.rect != null:
+			var q: Array = r.rect
+			_box(body, Vector3(float(q[0]) + float(q[2]) * 0.5, y - 0.15, float(q[1]) + float(q[3]) * 0.5), Vector3(float(q[2]), 0.3, float(q[3])))
+		else:
+			for s in r.spots:
+				if int(s[0]) == k:
+					_box(body, Vector3(float(s[1]), y - 0.15, float(s[2])), Vector3(4.0, 0.3, 4.0))
+	add_child(body)
+	return body
+
+
+func _box(body: StaticBody3D, at: Vector3, size: Vector3) -> void:
+	var cs := CollisionShape3D.new()
+	var bs := BoxShape3D.new()
+	bs.size = size
+	cs.shape = bs
+	cs.position = at
+	body.add_child(cs)
+
+
+func _floor(id: String, k: int) -> Node3D:
+	var n: Dictionary = near[id]
+	if not n.floors.has(k):
+		var root: Node3D = world._load("f_%s_%d" % [id, k])
+		if root:
+			root.visible = false
+			add_child(root)
+		n.floors[k] = root
+	return n.floors[k]
+
+
+## The stair spot you stand at (on your floor, within 1.2 m), as [building, spot].
+func spot_here() -> Array:
+	if list.is_empty() or player == null or not player.alive or not player.climb_path.is_empty():
+		return []
+	var p := _here()
+	var lv := level_of(p.y)
+	var best: Array = []
+	var bd := 1.2
+	for id in near:
+		var r: Dictionary = near[id].rec
+		for s in r.spots:
+			if int(s[0]) != lv:
+				continue
+			var d := Vector2(p.x - float(s[1]), p.z - float(s[2])).length()
+			if d < bd:
+				bd = d
+				best = [r, s]
+	return best
+
+
+func hint() -> String:
+	var h := spot_here()
+	if h.is_empty():
+		return ""
+	var r: Dictionary = h[0]
+	var lv := int(h[1][0])
+	if int(h[1][3]) == 1:
+		return "E   Lift up   Shift+E   down"
+	if lv == 0:
+		return "E   Up the stairs" + ("" if r.label == "" else "  (" + r.label + ")")
+	return "E   Down" + ("   Shift+E   Up" if lv < int(r.reach) and int(r.hop) == 0 else "")
+
+
+func _input(e: InputEvent) -> void:
+	if not e.is_action_pressed("interact") or e.is_echo():
+		return
+	if get_viewport().gui_get_focus_owner() is LineEdit:
+		return
+	var h := spot_here()
+	if h.is_empty():
+		return
+	get_viewport().set_input_as_handled()
+	use(h[0], h[1], Input.is_key_pressed(KEY_SHIFT))
+
+
+func _say(text: String) -> void:
+	if player.weapons:
+		player.weapons._say(text)
+
+
+func _spot(r: Dictionary, lv: int, lift: bool) -> Array:
+	for s in r.spots:
+		if int(s[0]) == lv and (int(s[3]) == 1) == lift:
+			return s
+	return []
+
+
+## Take the stairs (main.js useStairs).
+func use(r: Dictionary, s: Array, up: bool) -> void:
+	var lv := int(s[0])
+	var lift := int(s[3]) == 1
+	if lv == 0 and bool(r.sealed) and not _inside(r, _here()):
+		_say("The stair door is locked. Get in through the front")
+		return
+	if lift:
+		up = not up  # E up, Shift+E down
+	elif lv == 0:
+		up = true
+	var to := (0 if lv > 0 else int(r.hop)) if int(r.hop) > 0 else (lv + 1 if up else lv - 1)
+	if to < 0:
+		return
+	if to > lv and to > int(r.reach):
+		_say(("The stairs up are barricaded. No way through" if bool(r.blocked) else "The stairs up have collapsed. No way higher") if int(r.reach) < int(r.floors) - 1 else "This is the top floor")
+		return
+	var d := _spot(r, to, lift)
+	if d.is_empty():
+		return
+	var dest: Vector3 = world.to_global(Vector3(float(d[1]), WT.floor_y(to) + 0.05, float(d[2])))
+	var arrive := func() -> void:
+		player.global_position = dest
+		player.velocity = Vector3.ZERO
+		_say(str(r.hint) if to > 0 and str(r.hint) != "" else ("%s, floor %d.  E at the stairs: down%s" % [r.label if r.label != "" else "Building", to, ", Shift+E: up" if to < int(r.reach) and int(r.hop) == 0 else ""] if to > 0 else "Back on the street"))
+	var lo := mini(lv, to)
+	var hi := maxi(lv, to)
+	var pts: Array = (r.paths as Dictionary).get("%d>%d" % [lo, hi], [])
+	if lift or pts.is_empty():
+		arrive.call()
+		return
+	var path := PackedVector3Array()
+	for q in pts:
+		path.append(world.to_global(Vector3(float(q[0]), float(q[1]) + 0.05, float(q[2]))))
+	if to < lv:
+		path.reverse()
+	player.climb(path, float(r.climb) * absf(to - lv) if int(r.hop) == 0 else float(r.climb), arrive)
+
+
+## Test hook (--stairs): up the nearest building's stairs, then report where you are.
+func _test() -> void:
+	var p := _here()
+	var best: Dictionary = {}
+	var bd := INF
+	for r in list:
+		if int(r.reach) < 1 or (r.levels as Array).is_empty():
+			continue
+		var d: float = (r.c as Vector2).distance_to(Vector2(p.x, p.z))
+		if d < bd:
+			bd = d
+			best = r
+	if best.is_empty():
+		print("STAIRS none")
+		return
+	var s := _spot(best, 0, false)
+	player.global_position = world.to_global(Vector3(float(s[1]), 0.1, float(s[2])))
+	_near(Vector2(float(s[1]), float(s[2])))
+	print("STAIRS building ", best.id, " ", best.label, " reach ", best.reach, " levels ", best.levels, " at ", bd, " m")
+	use(best, s, true)
+	await get_tree().create_timer(float(best.climb) + 1.5).timeout
+	var q := _here()
+	await get_tree().create_timer(1.0).timeout
+	var ss := get_world_3d().direct_space_state
+	var open_a := 0
+	var open_d := 0.0
+	for a in range(8):
+		var dir := Vector3(sin(a * PI / 4.0), 0.0, cos(a * PI / 4.0))
+		var from: Vector3 = player.global_position + Vector3(0, 1.2, 0)
+		var hit := ss.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + dir * 15.0, 1))
+		var dd: float = from.distance_to(hit.position) if hit else 15.0
+		if dd > open_d:
+			open_d = dd
+			open_a = a
+	player.yaw = atan2(-sin(open_a * PI / 4.0), -cos(open_a * PI / 4.0))  # look down the open way
+	await get_tree().create_timer(1.0).timeout
+	print("STAIRS cam ", world.to_local(player.cam.global_position), " arm ", player.arm.get_hit_length())
+	print("STAIRS now at ", q, " level ", level_of(q.y), " on floor ", player.is_on_floor(), " shown ", shown != null)

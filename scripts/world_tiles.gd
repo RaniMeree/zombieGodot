@@ -27,11 +27,7 @@ var player: Node3D
 
 
 func _ready() -> void:
-	# The material tables: one per export session (export_out/mats/*.json), names are hashes.
-	for file in DirAccess.get_files_at(DIR + "mats"):
-		var part = JSON.parse_string(FileAccess.get_file_as_string(DIR + "mats/" + file))
-		if part is Dictionary:
-			mats_json.merge(part)
+	load_mats()
 	for file in DirAccess.get_files_at(DIR):
 		var base := file.get_basename()
 		if file.ends_with(".boxes.json"):
@@ -71,11 +67,67 @@ func _ready() -> void:
 	fill.material_override = gm
 	fill.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(fill)
+	# Upper floors and stairs (floors.gd).
+	var fl := preload("res://scripts/floors.gd").new()
+	fl.name = "Floors"
+	fl.world = self
+	fl.player = player
+	fl.add_to_group("floors")
+	add_child(fl)
+
+
+## The material tables: one per export session (export_out/mats/*.json), names
+## are hashes. Materials that differ only in colour and texture placement share
+## a "joined" entry (b<hash>): the bake puts their colour and placement into the
+## vertices, so a square needs a few dozen draw calls instead of hundreds.
+func load_mats() -> void:
+	if not mats_json.is_empty():
+		return
+	for file in DirAccess.get_files_at(DIR + "mats"):
+		var part = JSON.parse_string(FileAccess.get_file_as_string(DIR + "mats/" + file))
+		if part is Dictionary:
+			mats_json.merge(part)
+	var joined := {}
+	for id in mats_json:
+		var j := joined_id(id)
+		if j != "" and not joined.has(j):
+			var d: Dictionary = (mats_json[id] as Dictionary).duplicate()
+			d.color = "#ffffff"
+			d.uv = null
+			d.vc = true
+			joined[j] = d
+	mats_json.merge(joined)
+
+
+## The joined entry a material belongs to ("" when it can't join: a turned texture).
+func joined_id(id: String) -> String:
+	var d: Dictionary = mats_json.get(id, {})
+	if d.is_empty() or id.begins_with("b"):
+		return ""
+	var uv = d.get("uv")
+	if uv is Array and uv.size() >= 5 and absf(float(uv[4])) > 1e-6:
+		return ""
+	var k := d.duplicate()
+	k.erase("uv")
+	k.erase("color")
+	k.erase("name")
+	k.erase("vc")
+	var keys := k.keys()
+	keys.sort()
+	var sig := ""
+	for key in keys:
+		sig += str(key) + "=" + str(k[key]) + ";"
+	return "b" + sig.md5_text().left(16)
 
 
 ## Old-world (x, z) to Godot and back.
 static func to_godot(x: float, z: float) -> Vector3:
 	return Vector3(x - CITY_AT.x, 0.0, z - CITY_AT.y)
+
+
+## Floor k's height (floors.js FY): the street, then 3.05 m, then 3 m a floor.
+static func floor_y(k: int) -> float:
+	return 0.0 if k <= 0 else 3.05 + (k - 1) * 3.0
 
 
 static func in_city(x: float, z: float, pad := 0.0) -> bool:
@@ -183,6 +235,7 @@ func build(name: String) -> Node3D:
 	if doc.append_from_file(ProjectSettings.globalize_path(path), st) != OK:
 		return null
 	var src := doc.generate_scene(st) as Node3D
+	load_mats()
 	var groups := {}  # "id|c" -> {v, n, uv, c, t, i}
 	for mi in src.find_children("*", "MeshInstance3D", true, false):
 		var m := mi as MeshInstance3D
@@ -201,7 +254,9 @@ func build(name: String) -> Node3D:
 				continue
 			var cols = arr[Mesh.ARRAY_COLOR]
 			var has_c: bool = cols != null and (cols as PackedColorArray).size() == v.size()
-			var key := (stub.resource_name if stub else "") + "|" + ("1" if has_c else "0")
+			var id := stub.resource_name if stub else ""
+			var join := joined_id(id)
+			var key := (join + "|1") if join != "" else (id + "|" + ("1" if has_c else "0"))
 			if not groups.has(key):
 				groups[key] = {"v": PackedVector3Array(), "n": PackedVector3Array(), "uv": PackedVector2Array(), "c": PackedColorArray(), "t": PackedFloat32Array(), "i": PackedInt32Array()}
 			var g: Dictionary = groups[key]
@@ -216,13 +271,30 @@ func build(name: String) -> Node3D:
 				up.fill(Vector3.UP)
 				g.n.append_array(up)
 			var uv = arr[Mesh.ARRAY_TEX_UV]
+			var tr = (mats_json.get(id, {}) as Dictionary).get("uv") if join != "" else null
 			if uv != null and (uv as PackedVector2Array).size() == v.size():
-				g.uv.append_array(uv)
+				if tr is Array and tr.size() >= 4:  # the texture's placement, as material() would set it
+					var sc := Vector2(float(tr[0]), float(tr[1]))
+					var of := Vector2(float(tr[2]), -float(tr[3]))
+					var u2 := (uv as PackedVector2Array).duplicate()
+					for k in range(u2.size()):
+						u2[k] = u2[k] * sc + of
+					g.uv.append_array(u2)
+				else:
+					g.uv.append_array(uv)
 			else:
 				var z2 := PackedVector2Array()
 				z2.resize(v.size())
 				g.uv.append_array(z2)
-			if has_c:
+			if join != "":  # the material's colour times the vertex colours (the same space the renderer used for each)
+				var mc := Color(str((mats_json.get(id, {}) as Dictionary).get("color", "#ffffff")))
+				var cc := PackedColorArray()
+				cc.resize(v.size())
+				for k in range(v.size()):
+					cc[k] = (cols as PackedColorArray)[k] * mc if has_c else mc
+					cc[k].a = 1.0
+				g.c.append_array(cc)
+			elif has_c:
 				g.c.append_array(cols)
 			var t = arr[Mesh.ARRAY_TANGENT]
 			if t != null and (t as PackedFloat32Array).size() == v.size() * 4:
@@ -346,7 +418,7 @@ func _boxes(name: String) -> StaticBody3D:
 		if in_city((x0 + x1) * 0.5, (z0 + z1) * 0.5, 2.0):
 			continue
 		var h: float = b[4] if float(b[4]) > 0.0 else STOREY + 0.8
-		var y0: float = float(b[5]) * STOREY
+		var y0: float = floor_y(int(b[5]))
 		var cs := CollisionShape3D.new()
 		var bs := BoxShape3D.new()
 		bs.size = Vector3(maxf(0.05, x1 - x0), h, maxf(0.05, z1 - z0))

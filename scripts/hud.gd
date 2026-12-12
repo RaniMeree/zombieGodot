@@ -165,6 +165,11 @@ func _process(_dt: float) -> void:
 			prompt.text = "E   " + str(so.net.others[so.near_id()].n)
 		if player.surv.near_bed() and not player.surv.sleeping and player.alive:
 			prompt.text = "E   Sleep"
+		var fl := get_tree().get_first_node_in_group("floors")
+		if fl and not (bp and bp.visible):
+			var st: String = fl.hint()
+			if st != "":
+				prompt.text = st
 		toasts.position = Vector2(vp.x - 440.0, 150.0)
 		var tl: Array = []
 		for n in notes.duplicate():
