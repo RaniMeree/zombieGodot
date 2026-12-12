@@ -25,7 +25,8 @@ func _ready() -> void:
 	var p = get_tree().get_first_node_in_group("player")
 	var net = get_tree().get_first_node_in_group("net")
 	print("MENUTEST body=", p.body.model_path, " bandages=", p.inv.count("bandage"), " map=", p.inv.count("map"), " name=", net.my_name, " look=", net.look)
+	get_tree().get_first_node_in_group("save").file = "user://survivor_test.json"
 	get_tree().get_first_node_in_group("save").write()
-	print("MENUTEST saved=", FileAccess.file_exists("user://survivor.json"), " profile=", FileAccess.file_exists("user://profile.json"))
+	print("MENUTEST saved=", FileAccess.file_exists("user://survivor_test.json"), " profile=", FileAccess.file_exists("user://profile.json"))
 	get_viewport().get_texture().get_image().save_png(ProjectSettings.globalize_path("res://shots/menu_ingame.png"))
 	get_tree().quit()

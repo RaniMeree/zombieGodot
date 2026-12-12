@@ -114,6 +114,9 @@ func examine(c: Dictionary) -> void:
 
 
 func repair() -> void:
+	var nc = nearest()
+	if nc != null:
+		nc.touched = true
 	var c = nearest()
 	if c == null:
 		_say("Stand next to a car to repair it")
@@ -369,6 +372,7 @@ func _input(e: InputEvent) -> void:
 			else:
 				player.inv.remove("fuel", 1)
 				c.fuel = minf(TANK, float(c.fuel) + CAN)
+				c.touched = true
 				_say("%s: %s" % [c.name, fuel_text(c)])
 
 
@@ -466,6 +470,7 @@ func _physics_process(dt: float) -> void:
 	if drive == null:
 		return
 	var c: Dictionary = drive
+	c.touched = true
 	var throttle := 0.0
 	var steer := 0.0
 	if player.alive and get_viewport().gui_get_focus_owner() == null:
@@ -592,6 +597,11 @@ func _test() -> void:
 	await get_tree().create_timer(4.0).timeout
 	Input.action_release("move_forward")
 	print("DRIVE after 4 s: speed ", snappedf(float(best.speed) * 3.6, 0.1), " km/h, moved ", snappedf(Vector2(float(best.x), float(best.z)).distance_to(at), 0.1), " m, fuel ", snappedf(float(best.fuel), 0.001), ", body ", best.hp)
+	var sv := save_state()
+	var x0: float = best.x
+	best.x = 0.0
+	load_state(JSON.parse_string(JSON.stringify(sv)))
+	print("DRIVE saved cars ", sv.size(), "  back where it was: ", is_equal_approx(snappedf(float(best.x), 0.01), snappedf(x0, 0.01)))
 	# Repairs: a flat and a dead battery, as a mechanic with the parts.
 	await get_tree().create_timer(2.0).timeout
 	get_out()
@@ -614,3 +624,34 @@ func _test() -> void:
 		await get_tree().process_frame
 		await get_tree().process_frame
 	print("REPAIR flat ", best.flat, " dead ", best.dead, "  spare left ", player.inv.count("sparewheel"), "  mechanics xp ", player.skills.xp["mechanics"], "  near ", nearest() != null, " ", where.distance_to(player.global_position))
+
+
+# ---------- saved with your survivor ----------
+# The cars you moved, fuelled, mended or searched keep that (by their id); the rest
+# stay as the map has them.
+
+func save_state() -> Dictionary:
+	var out := {}
+	for c in list:
+		if not c.get("touched", false) and c.box.items == null and c.trunk.items == null:
+			continue
+		out[str(c.id)] = {"x": snappedf(float(c.x), 0.01), "z": snappedf(float(c.z), 0.01), "rot": snappedf(float(c.rot), 0.001),
+			"fuel": float(c.fuel), "hp": float(c.hp), "flat": int(c.flat), "dead": int(c.dead), "eng": int(c.eng),
+			"box": c.box.items, "trunk": c.trunk.items}
+	return out
+
+
+func load_state(d: Dictionary) -> void:
+	for c in list:
+		if not d.has(str(c.id)):
+			continue
+		var s: Dictionary = d[str(c.id)]
+		for k in ["x", "z", "rot", "fuel", "hp"]:
+			c[k] = float(s.get(k, c[k]))
+		for k in ["flat", "dead", "eng"]:
+			c[k] = int(s.get(k, c[k]))
+		c.box.items = s.get("box")
+		c.trunk.items = s.get("trunk")
+		c.touched = true
+		if c.node != null:
+			_place(c)

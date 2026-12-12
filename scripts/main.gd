@@ -73,6 +73,8 @@ func _ready() -> void:
 		sv.add_to_group("save")
 		add_child(sv)
 		sv.setup(player, clock, str(profile.get("account", "")))
+		if testing:  # a test never touches your real survivor
+			sv.file = "user://survivor_test.json"
 		if not testing:
 			if not sv.load_into():
 				player.new_survivor(str(profile.get("persona", "survivor")))
@@ -141,6 +143,9 @@ func _ready() -> void:
 		stg.setup(player, qu)
 		qu.story = stg
 		qu.city_story.merge(stg.spots)
+		var crs := get_tree().get_first_node_in_group("cars")
+		if crs and sv.loaded_data.has("cars"):
+			crs.load_state(sv.loaded_data.cars)
 		if sv.loaded_data.has("quest"):
 			qu.load_state(sv.loaded_data.quest)
 		else:

@@ -94,6 +94,9 @@ func write() -> void:
 	var bom := get_tree().get_first_node_in_group("boom")
 	if bom and not bom.tanks_gone.is_empty():
 		d["tanks"] = bom.tanks_gone.keys()
+	var crn := get_tree().get_first_node_in_group("cars")
+	if crn:
+		d["cars"] = crn.save_state()
 	var mpn := get_tree().get_first_node_in_group("map")
 	if mpn:
 		d.merge(mpn.save_state(), true)
