@@ -183,8 +183,14 @@ func material(id: String, has_colors: bool) -> Material:
 	m.albedo_texture = _texture(d.get("map"))
 	var uv = d.get("uv")
 	if uv is Array and uv.size() >= 4:
-		m.uv1_scale = Vector3(uv[0], uv[1], 1)
-		m.uv1_offset = Vector3(uv[2], -uv[3], 0)
+		# three.js uploads a flipY picture upside down (v = 0 its bottom row); Godot's v = 0 is
+		# the top row: turn v round for those, or every sign and poster reads upside down.
+		if uv.size() >= 7 and int(uv[6]) == 1:
+			m.uv1_scale = Vector3(uv[0], -float(uv[1]), 1)
+			m.uv1_offset = Vector3(uv[2], 1.0 - float(uv[3]), 0)
+		else:
+			m.uv1_scale = Vector3(uv[0], uv[1], 1)
+			m.uv1_offset = Vector3(uv[2], uv[3], 0)
 	var n := _texture(d.get("normal"))
 	if n:
 		m.normal_enabled = true

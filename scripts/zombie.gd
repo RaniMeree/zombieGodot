@@ -101,6 +101,7 @@ func make_body() -> void:
 	body.clips = CLIPS
 	body.loops = LOOPS
 	body.ref_clip = "anim_idle"
+	body.stand_clip = "Scream"
 	body.height = h
 	body.with_hand = false
 	body.tint = tint

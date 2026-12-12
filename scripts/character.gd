@@ -21,6 +21,7 @@ var loops: Array = LOOPS
 var ref_clip := "p_idle"
 var height := 1.78
 var with_hand := true
+var stand_clip := "Aim"  # a standing clip of the second rig (zombies: "Scream")
 var tint := Color(1, 1, 1, 0)
 # The other survivor bodies (look.gd) have their own bone prefixes (mixamorig7...)
 # and helper copies of some bones (Hips_2, children of Hips) that are left alone.
@@ -81,12 +82,19 @@ func _ready() -> void:
 	if not _libs.has(key):
 		var lib := AnimationLibrary.new()
 		var idle_y := _hips_mean_y(_source(ref_clip))
+		# One factor for all the second rig's clips, from one of its standing clips (models.js
+		# fitNewClips): per clip it would lift a crawl or a kneel up to standing height.
+		var k_new := 1.0
+		if clips.has(stand_clip):
+			var st := _source(clips[stand_clip])
+			if st != null and _is_new_rig(st):
+				k_new = idle_y / _hips_mean_y(st)
 		for clip in clips:
 			var src := _source(clips[clip])
 			if src == null:
 				continue
 			var new_rig := _is_new_rig(src)
-			var k := idle_y / _hips_mean_y(src) if new_rig else 1.0
+			var k := k_new if new_rig else 1.0
 			lib.add_animation(clip, _convert(src, skel_path, k, clip in loops, hip_s))
 		_libs[key] = lib
 	anim.add_animation_library("", _libs[key])
