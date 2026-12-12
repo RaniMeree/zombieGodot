@@ -14,7 +14,7 @@ import { FarCull } from "/src/cull.js";
 import { mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
 import { boxes } from "/src/collide.js";
 import { cars } from "/src/cars.js";
-import { doors as DOORLIST } from "/src/doors.js";
+import { doors as DOORLIST, windows as WINLIST } from "/src/doors.js";
 
 export const TILE = 120, GX0 = -5040, GZ0 = -3240;
 export const tileOf = (x, z) => [Math.floor((x - GX0) / TILE), Math.floor((z - GZ0) / TILE)];
@@ -102,7 +102,27 @@ export async function saveMats() {
 // { doors: [{ id, x, y, z, yaw, w, oa, open, broken, boards, mat }], houses: [{ x0, z0, w, d, label, kind, doors: [id], edge: [id] }] }
 const DOORS = new Map(), HOUSES = new Set(), wv = new THREE.Vector3(), wq = new THREE.Quaternion(), ax = new THREE.Vector3();
 export function noteHouses(list) { for (const h of list || []) if (h.doors?.length) HOUSES.add(h); }
+// Street-level windows too (Godot windows.gd: the dead smash the glass and climb in, B boards them up):
+// the glass and any boards are left out of the tiles; windows: [{ x, y, z, yaw, w, broken, boards, nailed }]
+// (the solid box stays in the boxes: nobody walks through a window).
+const WINS = new Map();
+function markWindows() {
+  for (const w of WINLIST) {
+    if (WINS.has(w) || !w.glass.parent) continue;
+    w.glass.updateWorldMatrix(true, false);
+    w.glass.getWorldPosition(wv);
+    if (wv.y > 2.2) continue;   // upstairs windows stay as they are
+    w.glass.getWorldQuaternion(wq);
+    ax.set(w.axis === "x" ? 1 : 0, 0, w.axis === "x" ? 0 : 1).applyQuaternion(wq);
+    w.glass.userData.moves = true;
+    for (const b of w.boards) b.mesh.userData.moves = true;
+    const r2 = (v) => Math.round(v * 100) / 100;
+    WINS.set(w, { x: r2(wv.x), y: r2(wv.y), z: r2(wv.z), yaw: Math.round(Math.atan2(-ax.z, ax.x) * 1000) / 1000, w: r2(w.width), broken: !!w.broken,
+      boards: w.boards.length, nailed: !!w.nailed, saved: false });
+  }
+}
 function markDoors() {
+  markWindows();
   for (const d of DOORLIST) {
     if (DOORS.has(d) || !d.pivot.parent) continue;
     d.pivot.updateWorldMatrix(true, false);
@@ -119,7 +139,8 @@ function markDoors() {
   }
 }
 async function saveDoors() {
-  const out = { doors: [], houses: [] };
+  const out = { doors: [], houses: [], windows: [] };
+  for (const rec of WINS.values()) { if (rec.saved) continue; rec.saved = true; const { saved, ...r } = rec; out.windows.push(r); }
   for (const rec of DOORS.values()) {
     if (rec.saved) continue;
     rec.saved = true;
@@ -134,7 +155,7 @@ async function saveDoors() {
     out.houses.push({ x0: Math.round(h.x0 * 100) / 100, z0: Math.round(h.z0 * 100) / 100, w: Math.round(h.w * 100) / 100, d: Math.round(h.d * 100) / 100, label: h.label || "", kind: h.kind || "", doors: ids, edge });
   }
   HOUSES.clear();
-  if (out.doors.length || out.houses.length) await post("doors/" + SESSION + "_" + Date.now().toString(36) + ".json", JSON.stringify(out));
+  if (out.doors.length || out.houses.length || out.windows.length) await post("doors/" + SESSION + "_" + Date.now().toString(36) + ".json", JSON.stringify(out));
 }
 
 // ---- geometry: plain floats (Godot reads no packed vertex data) ----

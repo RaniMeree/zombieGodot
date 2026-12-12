@@ -751,6 +751,15 @@ func _process(dt: float) -> void:
 			z.scream_t -= dt
 		if z.far:
 			continue
+		if z.climb != null:  # over the sill of a smashed window
+			z.climb.t += dt
+			var ck: float = minf(1.0, z.climb.t / 0.9)
+			z.position = (z.climb.from as Vector3).lerp(z.climb.to, ck) + Vector3(0, sin(ck * PI) * 0.5, 0)
+			if ck >= 1.0:
+				z.position = z.climb.to
+				z.climb = null
+			z.animate(dt)
+			continue
 		if z.crawler:
 			_crawl(z, dt, px, pz, sense, tgt)
 			continue
@@ -820,6 +829,30 @@ func _process(dt: float) -> void:
 				mx = dirv.x
 				mz = dirv.y
 				speed = 0.0 if (d < 0.8 or z.scream_t > 0.0) else ((3.0 if f > 0.0 else chase) + 3.2 * f) * z.speed_mul * cold_mul
+				# A window between it and you: claw off the boards, smash the glass, then climb through.
+				var wins := get_tree().get_first_node_in_group("windows") if z.lv == 0 else null
+				var wn = wins.between(z.position, tg) if wins else null
+				if wn != null and not wn.nailed:
+					if wins.is_open(wn):
+						var to: Vector3 = wins.climb_to(wn, z.position)
+						to.y = z.position.y
+						z.climb = {"t": 0.0, "from": z.position, "to": to}
+						z.rot = atan2(to.x - z.position.x, to.z - z.position.z)
+						z.animate(dt)
+						continue
+					if not z.fresh or wn.boards.is_empty():
+						wins.damage(wn, dt * (2.0 if z.fresh else 1.0))  # they smash glass, but boards hold the fast ones
+					mx = wn.pos.x - z.position.x
+					mz = wn.pos.z - z.position.z
+					var wl := maxf(0.001, Vector2(mx, mz).length())
+					mx /= wl
+					mz /= wl
+					speed = 0.0
+					z.attacking = true
+					z.speed = 0.0
+					z.rot = atan2(mx, mz)
+					z.animate(dt)
+					continue
 				# They need a moment to lunge once they reach you, so you can hit first.
 				if d < 1.0 and not z.close:
 					z.attack_t = maxf(z.attack_t, 0.7)

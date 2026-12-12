@@ -61,6 +61,7 @@ var grabbing := false
 var no_grab := 0.0
 var far := true
 var lv := 0
+var climb = null  # climbing in through a window: {t, from, to}
 var prey = null  # an animal it is after (animals.gd)
 var prey_t := 0.0       # which floor (0 the street; upstairs: floors.gd)
 var nv = null     # its floor's walk grid (null: the street's)

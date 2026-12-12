@@ -129,6 +129,12 @@ func _ready() -> void:
 		dr.setup(player)
 		if sv.loaded_data.has("doors"):
 			dr.load_state(sv.loaded_data.doors)
+		var wn := preload("res://scripts/windows.gd").new()
+		wn.add_to_group("windows")
+		add_child(wn)
+		wn.setup(player)
+		if sv.loaded_data.has("windows"):
+			wn.load_state(sv.loaded_data.windows)
 		var wa := preload("res://scripts/water.gd").new()
 		wa.add_to_group("water")
 		add_child(wa)

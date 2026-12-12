@@ -180,6 +180,11 @@ func _process(_dt: float) -> void:
 			var dh: String = drh.hint()
 			if dh != "":
 				prompt.text = dh
+		var wnh := get_tree().get_first_node_in_group("windows")
+		if wnh and not (bp and bp.visible) and player.alive and prompt.text == "":
+			var wih: String = wnh.hint()
+			if wih != "":
+				prompt.text = wih
 		var wah := get_tree().get_first_node_in_group("water")
 		if wah and not (bp and bp.visible) and player.alive:
 			var wh: String = wah.hint()

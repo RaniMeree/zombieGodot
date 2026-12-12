@@ -85,6 +85,9 @@ func write() -> void:
 	var drs := get_tree().get_first_node_in_group("doors")
 	if drs:
 		d["doors"] = drs.save_state()
+	var wns := get_tree().get_first_node_in_group("windows")
+	if wns:
+		d["windows"] = wns.save_state()
 	var wa := get_tree().get_first_node_in_group("water")
 	if wa:
 		d["traps"] = wa.save_state()
