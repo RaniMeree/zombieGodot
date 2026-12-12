@@ -535,7 +535,44 @@ func _instances(key: String, iset := "") -> Node3D:
 		mi.multimesh = mm
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		root.add_child(mi)
+		if iset == "" and SOLID_KINDS.has(kind):
+			_solids(root, mm, kind)
 	return root
+
+
+## Rocks, logs, hay bales, fence posts and rails out in the country are solid: you
+## no longer stand inside a boulder (bushes, grass and crops you still walk through).
+const SOLID_KINDS := {"rock": "ball", "log": "box", "hay": "box", "post": "box", "rail": "box"}
+
+
+func _solids(root: Node3D, mm: MultiMesh, kind: String) -> void:
+	var body := StaticBody3D.new()
+	body.name = "solid_" + kind
+	var ab: AABB = mm.mesh.get_aabb()
+	for i in range(mm.instance_count):
+		var t := mm.get_instance_transform(i)
+		var bb: AABB = t * ab
+		if bb.size.x < 0.15 and bb.size.z < 0.15:
+			continue
+		var cs := CollisionShape3D.new()
+		if SOLID_KINDS[kind] == "ball":
+			if bb.size.y < 0.3:
+				continue  # pebbles: stepped over
+			var sp := SphereShape3D.new()
+			sp.radius = 0.42 * (bb.size.x + bb.size.z) * 0.5
+			cs.shape = sp
+			cs.position = bb.get_center()
+		else:
+			var bs := BoxShape3D.new()  # turned with the thing (a fence along a slant)
+			var sc := t.basis.get_scale()
+			bs.size = (ab.size * sc.abs()).max(Vector3(0.05, 0.05, 0.05))
+			cs.shape = bs
+			cs.transform = Transform3D(t.basis.orthonormalized(), t * ab.get_center())
+		body.add_child(cs)
+	if body.get_child_count() > 0:
+		root.add_child(body)
+	else:
+		body.free()
 
 
 func _work(key: String) -> void:

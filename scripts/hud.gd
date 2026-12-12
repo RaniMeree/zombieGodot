@@ -3,7 +3,7 @@ extends CanvasLayer
 
 var player: Node
 var stats: Label
-var dot: ColorRect
+var dot: Control  # reticle.gd: the round aim mark
 var bars: Label
 var weapon: Label
 var prompt: Label
@@ -28,12 +28,7 @@ func _ready() -> void:
 	stats.add_theme_color_override("font_outline_color", Color.BLACK)
 	stats.add_theme_constant_override("outline_size", 4)
 	add_child(stats)
-	dot = ColorRect.new()
-	dot.size = Vector2(4, 4)
-	dot.color = Color(1, 1, 1, 0.85)
-	dot.mouse_filter = Control.MOUSE_FILTER_IGNORE  # the captured cursor sits right on it
-	dot.set_anchors_preset(Control.PRESET_CENTER)
-	dot.position -= Vector2(2, 2)
+	dot = preload("res://scripts/reticle.gd").new()  # ignores the mouse: the captured cursor sits right on it
 	add_child(dot)
 	bars = _label(Vector2(20, -96), 18)
 	bars.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
@@ -208,6 +203,7 @@ func _process(_dt: float) -> void:
 			bars.text = ("YOU FROZE TO DEATH." if player.surv.froze else ("THE BITE TOOK YOU. YOU TURNED." if player.surv.turned else "YOU DIED.")) + ("  Press Enter to get up again" if player.death_t > 3.5 else "")
 		weapon.text = player.weapons.msg if player.weapons.msg_t > 0.0 else ""  # the cards show the rest
 		dot.visible = player.alive and player.in_car == null and not scope.visible  # always on: what it points at is what E picks
+		dot.spread = maxf(dot.spread, clampf(player.hvel.length() / 7.0, 0.0, 0.6) + (0.5 if player.weapons.cool > 0.2 and player.weapons.ready_t > 2.3 else 0.0))
 		prompt.position = Vector2(vp.x / 2.0 - 300.0, vp.y * 0.62)
 		prompt.text = ""
 		var lt := get_tree().get_first_node_in_group("loot")
