@@ -22,6 +22,8 @@ func setup(city: Node, p) -> void:
 		spots.append({"pos": c[0], "kind": c[1], "label": c[2], "items": null, "pile": null})
 	var n := _world_spots()
 	print("Places to search: %d in the City, %d in the rest of the world" % [spots.size(), n])
+	if "--piletest" in OS.get_cmdline_user_args():
+		get_tree().create_timer(25.0).timeout.connect(_pile_test)
 	if "--reachtest" in OS.get_cmdline_user_args():
 		get_tree().create_timer(25.0).timeout.connect(_reach_test)
 
@@ -290,6 +292,13 @@ func _draw_pile(s: Dictionary) -> void:
 	for id in s.items:
 		if k >= 5:
 			break
+		var real: Node3D = preload("res://scripts/item_models.gd").make(id)
+		if real != null:  # the real thing lying there
+			real.rotation.y = randf() * TAU
+			real.position = Vector3(randf_range(-0.3, 0.3), 0.0, randf_range(-0.3, 0.3))
+			s.pile.add_child(real)
+			k += 1
+			continue
 		var sp := Sprite3D.new()
 		sp.texture = I.icon(id, 64)
 		sp.pixel_size = 0.32 / 64.0
@@ -409,3 +418,34 @@ func _test_expire() -> void:
 	t_expire = 0.0
 	await get_tree().create_timer(0.5).timeout
 	print("EXPIRE returned: ", returns.is_empty())
+
+
+## Test hook (--piletest): one of each item with a real model laid out on the ground
+## in front of you in rows, seen from above (shots/piles_<n>.png).
+func _pile_test() -> void:
+	var IM = preload("res://scripts/item_models.gd")
+	var ids: Array = IM.MAP.keys() + ["pistol", "sniper50", "bat", "crowbar", "axe", "knife", "shotgun", "rifle"]
+	var f: Vector3 = player.facing_dir()
+	var r := f.cross(Vector3.UP)
+	var p: Vector3 = player.global_position
+	var cam := Camera3D.new()
+	cam.fov = 50.0
+	get_tree().current_scene.add_child(cam)
+	var per := 16
+	for b in range(0, ids.size(), per):
+		for c in get_children():
+			if c is Node3D and c.has_meta("test"):
+				c.queue_free()
+		for i in range(b, mini(b + per, ids.size())):
+			var j := i - b
+			var at: Vector3 = p + f * (1.6 + (j / 4) * 0.7) + r * ((j % 4) - 1.5) * 0.7
+			var sp := add_pile(at, "test", {ids[i]: 1})
+			sp.pile.position.y = p.y
+			sp.pile.set_meta("test", true)
+			print("PILE %s: %s" % [ids[i], "model" if IM.make(ids[i]) != null else "picture"])
+		var mid: Vector3 = p + f * 2.65
+		cam.look_at_from_position(mid - f * 1.2 + Vector3(0, 2.4, 0), mid)
+		cam.current = true
+		await get_tree().create_timer(3.0).timeout
+		get_viewport().get_texture().get_image().save_png(ProjectSettings.globalize_path("res://shots/piles_%d.png" % (b / per)))
+	get_tree().quit()
