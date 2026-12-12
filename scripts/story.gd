@@ -487,33 +487,77 @@ func cockpit(p: Dictionary, done: Callable, note: String) -> void:
 	_card(title, t, buttons, true)
 
 
-## The opening of chapter 1 (intro.js, its words without the recordings): black, the
-## lines one after another, then your hotel room. Esc, Space or Enter skips.
-const INTRO := ["Thirty-one days since it started.", "I've been hiding in this hotel. Surviving.", "By day they wander the streets.", "At night, a new kind comes. Faster. Hungrier.", "Every night there are more of them.", "The radio still plays the same message.", "...krrsh... This is an emergency broadcast...", "Evacuation helicopters are waiting at the City helipad.", "All survivors, make your way there.", "It's been repeating for a month.", "Nobody has come.", "The food is gone.", "I have to get out."]
+## The opening of chapter 1 (intro.js): the owner's recordings (assets/intro) with
+## their words as subtitles, each line on its cue; a missing recording runs on its own
+## timing. Black at first, then your hotel room through the dark. Esc, Space or Enter skips.
+const SHOTS := [
+	{"file": "n_a", "seg": [0.0, 7.3], "cues": [0.1, 3.46], "black": true, "lines": ["Thirty-one days since it started.", "I've been hiding in this hotel. Surviving."]},
+	{"file": "n_a", "seg": [7.3, 18.52], "cues": [8.1, 10.82, 16.64], "black": true, "lines": ["By day they wander the streets.", "At night, a new kind comes. Faster. Hungrier.", "Every night there are more of them."]},
+	{"file": "narr_3", "lines": ["The radio still plays the same message."]},
+	{"file": "radio", "cues": [0.1, 2.6, 6.2, 8.9], "lines": ["...krrsh... This is an emergency broadcast...", "Evacuation helicopters are waiting at the City helipad.", "All survivors, make your way there.", "...This message will repeat..."]},
+	{"file": "n_b", "cues": [0.06, 2.78, 5.82, 7.92], "lines": ["It's been repeating for a month.", "Nobody has come.", "The food is gone.", "I have to get out."]},
+]
 var intro_t := -1.0
+var shot := -1
+var shot_len := 0.0
+var shot_start := 0.0
+var voice: AudioStreamPlayer
 
 
 func intro() -> void:
 	intro_t = 0.0
+	shot = -1
 	black.visible = true
 	black.color = Color(0, 0, 0, 1)
 	line.visible = true
 	line.text = ""
 	player.set_physics_process(false)
+	if voice == null:
+		voice = AudioStreamPlayer.new()
+		add_child(voice)
+	_next_shot()
+
+
+func _next_shot() -> void:
+	shot += 1
+	intro_t = 0.0
+	voice.stop()
+	if shot >= SHOTS.size():
+		_intro_end()
+		return
+	var sh: Dictionary = SHOTS[shot]
+	var path := ProjectSettings.globalize_path("res://assets/intro/%s.mp3" % sh.file)
+	var seg: Array = sh.get("seg", [])
+	var start: float = float(seg[0]) if not seg.is_empty() else 0.0
+	if FileAccess.file_exists("res://assets/intro/%s.mp3" % sh.file):
+		voice.stream = AudioStreamMP3.load_from_file(path)
+		voice.play(start)
+		var end: float = float(seg[1]) if not seg.is_empty() else voice.stream.get_length()
+		shot_len = end - start + 0.8
+	else:
+		shot_len = 3.2 * sh.lines.size() + 0.6
+	shot_start = start
 
 
 func _intro_tick(dt: float) -> void:
 	intro_t += dt
-	var k := int(intro_t / 3.2)
-	if k < INTRO.size():
-		line.text = INTRO[k]
-		black.color.a = 1.0 if k < 5 else clampf(1.0 - (intro_t - 16.0) / 2.0, 0.55, 1.0)
-	else:
-		_intro_end()
+	var sh: Dictionary = SHOTS[shot]
+	var cues: Array = sh.get("cues", [])
+	var k := 0
+	for i in range(sh.lines.size()):
+		var at: float = (float(cues[i]) - shot_start) if i < cues.size() else i * 3.2
+		if intro_t >= at:
+			k = i
+	line.text = sh.lines[k]
+	black.color.a = 1.0 if sh.get("black", false) else move_toward(black.color.a, 0.55, dt * 0.5)
+	if intro_t >= shot_len:
+		_next_shot()
 
 
 func _intro_end() -> void:
 	intro_t = -1.0
+	if voice:
+		voice.stop()
 	black.visible = false
 	line.visible = false
 	player.set_physics_process(true)
