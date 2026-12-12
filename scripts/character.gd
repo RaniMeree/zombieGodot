@@ -201,3 +201,13 @@ func play_once(clip: String, seconds := 0.0) -> void:
 	anim.speed_scale = 1.0
 	anim.play(clip, 0.1, speed)
 	anim.seek(0.0, true)
+
+
+## The top of the head now, in world height (the head bone plus about 12 cm).
+func head_y() -> float:
+	if skel == null:
+		return global_position.y + 1.7
+	var i := skel.find_bone(bone_for("mixamorigHead"))
+	if i < 0:
+		return global_position.y + 1.7
+	return (skel.global_transform * skel.get_bone_global_pose(i)).origin.y + 0.12

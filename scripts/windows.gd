@@ -27,6 +27,8 @@ var t_show := 0.0
 
 func setup(p) -> void:
 	player = p
+	if "--wintest" in OS.get_cmdline_user_args():
+		get_tree().create_timer(30.0).timeout.connect(_win_test)
 	glass_mat = StandardMaterial3D.new()
 	glass_mat.albedo_color = Color(0.74, 0.8, 0.82, 0.45)
 	glass_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -442,13 +444,59 @@ func climb_through(w: Dictionary) -> void:
 	var sill: float = w.pos.y - (Y1 - Y0) / 2.0
 	var n := _n(w)
 	var d := _dir(w)
-	var a: Vector3 = w.pos + d * along + n * (-side * 0.45)
-	var mid: Vector3 = w.pos + d * along
-	var b: Vector3 = w.pos + d * along + n * (side * 0.7)
-	var path := PackedVector3Array([p, Vector3(a.x, p.y, a.z), Vector3(mid.x, sill + 0.15, mid.z), Vector3(b.x, p.y, b.z)])
-	player.body.play_once("Vault", 1.0)
-	player.climb(path, 1.3, func():
+	# As a person gets through a window: up to the wall, a knee onto the sill, through
+	# crouched (the head under the top of the frame), and down on the other side.
+	var a: Vector3 = w.pos + d * along + n * (-side * 0.5)
+	var s0: Vector3 = w.pos + d * along + n * (-side * 0.2)
+	var s1: Vector3 = w.pos + d * along + n * (side * 0.2)
+	var b: Vector3 = w.pos + d * along + n * (side * 0.65)
+	# Crouched, the body is about 1.4 m from feet to the top of the head: through the
+	# frame it sits low enough that the head clears the top (the shins on the sill).
+	var top: float = w.pos.y + (Y1 - Y0) / 2.0
+	var low := minf(sill, top - 1.5)
+	var path := PackedVector3Array([p, Vector3(a.x, p.y, a.z), Vector3(s0.x, low, s0.z), Vector3(s1.x, low, s1.z), Vector3(b.x, p.y, b.z)])
+	player.climb(path, 2.2, func():
 		player.velocity = Vector3.ZERO
 		if randf() < 0.25:
 			player.lose(4.0)
-			_say("You cut yourself on the glass"))
+			_say("You cut yourself on the glass"), "CrouchWalk", false)
+
+
+## Test hook (--wintest): break the nearest ground-floor window, climb in through it
+## and take pictures from the side (shots/win_*.png), printing the head's height
+## against the top of the frame.
+func _win_test() -> void:
+	var me: Vector3 = player.global_position
+	var best = null
+	var bd := 1e9
+	for w in list:
+		var dd: float = (w.pos as Vector3).distance_to(me)
+		if dd < bd and absf(w.pos.y - 1.45 - me.y) < 0.6 and w.boards.is_empty():
+			bd = dd
+			best = w
+	if best == null:
+		print("WIN no window")
+		get_tree().quit()
+		return
+	var w: Dictionary = best
+	var nv := _n(w)
+	var dv := _dir(w)
+	player.global_position = w.pos - nv * 1.2 + Vector3(0, -1.45, 0)
+	player.velocity = Vector3.ZERO
+	if not w.broken:
+		shatter(w)
+	await get_tree().create_timer(1.0).timeout
+	var cam := Camera3D.new()
+	get_tree().current_scene.add_child(cam)
+	cam.global_position = w.pos + dv * 2.2 - nv * 3.0 + Vector3(0, 0.3, 0)
+	cam.look_at(w.pos - Vector3(0, 0.3, 0))
+	cam.fov = 60.0
+	cam.make_current()
+	climb_through(w)
+	var top: float = w.pos.y + (Y1 - Y0) / 2.0
+	for i in range(8):
+		await get_tree().create_timer(0.3).timeout
+		var head: float = player.body.head_y() if player.body.has_method("head_y") else player.global_position.y + 1.7
+		print("WIN t=%.1f feet %.2f head %.2f frame top %.2f" % [0.3 * (i + 1), player.global_position.y, head, top])
+		get_viewport().get_texture().get_image().save_png(ProjectSettings.globalize_path("res://shots/win_%d.png" % i))
+	get_tree().quit()

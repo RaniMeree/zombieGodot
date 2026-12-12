@@ -293,15 +293,21 @@ func lose(n: float) -> void:
 
 
 ## Walk the stairs: along `path` (Godot points) in `dur` seconds, then `done`.
-func climb(path: PackedVector3Array, dur: float, done: Callable) -> void:
+var climb_anim := "Walk"
+
+
+## `anim`: what the body does on the way ("Walk" on stairs, "CrouchWalk" through a
+## window); `stairs`: feet set on each step (not through a window).
+func climb(path: PackedVector3Array, dur: float, done: Callable, anim := "Walk", stairs := true) -> void:
+	climb_anim = anim
 	climb_path = path
 	climb_t = 0.0
 	climb_dur = maxf(0.3, dur)
 	climb_done = done
 	hvel = Vector3.ZERO
 	velocity = Vector3.ZERO
-	flights = _flights(path)
-	if body and body.feet:
+	flights = _flights(path) if stairs else []
+	if body and body.feet and stairs:
 		body.feet.tread = _tread
 
 
@@ -367,7 +373,7 @@ func _climb_step(dt: float) -> void:
 	if Vector2(d.x, d.z).length() > 0.05:
 		model.rotation.y = lerp_angle(model.rotation.y, atan2(-d.x, -d.z), minf(1.0, dt * 10.0))
 	global_position = p
-	body.play("Walk", 1.0)
+	body.play(climb_anim, 1.0)
 	if climb_t >= climb_dur:
 		climb_path = PackedVector3Array()
 		flights = []
