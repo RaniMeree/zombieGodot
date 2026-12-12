@@ -189,6 +189,9 @@ func material(id: String, has_colors: bool) -> Material:
 	var d: Dictionary = mats_json.get(id, {})
 	var m := StandardMaterial3D.new()
 	m.albedo_color = Color(str(d.get("color", "#ffffff")))
+	if str(d.get("map", "")) == "c77b2a512eda1123.jpg":
+		# the grass picture: greener and deeper, as the browser game shows it (it came out orange-brown)
+		m.albedo_color = m.albedo_color * Color(0.58, 0.8, 0.46)
 	m.albedo_texture = _texture(d.get("map"))
 	var uv = d.get("uv")
 	if uv is Array and uv.size() >= 4:
@@ -633,78 +636,218 @@ static var leaf_mat: StandardMaterial3D = null
 
 static func leaves() -> StandardMaterial3D:
 	if leaf_mat == null:
-		var sh := real_mesh("shrub_04")
-		if sh == null:
-			return null
-		var src := sh.surface_get_material(0) as StandardMaterial3D
-		leaf_mat = src.duplicate() as StandardMaterial3D
-		leaf_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
-		leaf_mat.alpha_scissor_threshold = 0.5
-		leaf_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-		leaf_mat.vertex_color_use_as_albedo = true
-		leaf_mat.vertex_color_is_srgb = false
-		leaf_mat.albedo_color = Color(1.9, 1.9, 1.7)
-		leaf_mat.backlight_enabled = true  # light through the leaves from behind, not black
-		leaf_mat.backlight = Color(0.35, 0.4, 0.25)
-		leaf_mat.roughness = 0.85
+		leaf_mat = _card_mat(_cluster_img(false), 0.95)
 	return leaf_mat
 
 
-## A tree crown as a game draws one: a dark core and cards of leaves all round it,
-## each card's light bent like the round crown's (soft, not faceted).
+## A card's picture, the way the browser game drew it but finer: a round clump of a few
+## hundred small leaves (oval, with a vein, lighter on top), or twigs fanned with pine
+## needles. Grey-white so the tree's own colour tints it.
+static func _cluster_img(needles: bool) -> Image:
+	var W := 256
+	var img := Image.create(W, W, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0.78, 0.78, 0.78, 0.0))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 3 if needles else 7
+	if needles:
+		for t in range(7):
+			var x0 := 40.0 + rng.randf() * 176.0
+			var y0 := 200.0 + rng.randf() * 40.0
+			var x1 := x0 + (rng.randf() - 0.5) * 120.0
+			var y1 := 16.0 + rng.randf() * 50.0
+			_line(img, Vector2(x0, y0), Vector2(x1, y1), 2.5, 0.55)
+			for i in range(150):
+				var k := rng.randf()
+				var p := Vector2(x0, y0).lerp(Vector2(x1, y1), k)
+				var ang := (rng.randf() - 0.5) * 2.4 - PI / 2.0
+				var L := 14.0 + rng.randf() * 18.0
+				_line(img, p, p + Vector2(cos(ang), sin(ang)) * L, 1.4, 0.68 + rng.randf() * 0.32)
+	else:
+		for i in range(420):
+			var ra := sqrt(rng.randf()) * 108.0
+			var aa := rng.randf() * TAU
+			var c := Vector2(128.0 + cos(aa) * ra, 128.0 + sin(aa) * ra * 0.9)
+			var ang := rng.randf() * TAU
+			var L := 11.0 + rng.randf() * 9.0
+			var v := 0.62 + (1.0 - c.y / 256.0) * 0.25 + rng.randf() * 0.13
+			_leaf(img, c, ang, L, L * 0.45, v)
+	img.generate_mipmaps()
+	return img
+
+
+static func _leaf(img: Image, c: Vector2, ang: float, a: float, b: float, v: float) -> void:
+	var ca := cos(ang)
+	var sa := sin(ang)
+	var W := img.get_width()
+	for y in range(int(c.y - a), int(c.y + a) + 1):
+		for x in range(int(c.x - a), int(c.x + a) + 1):
+			if x < 0 or y < 0 or x >= W or y >= W:
+				continue
+			var dx := x - c.x
+			var dy := y - c.y
+			var u := dx * ca + dy * sa
+			var w := -dx * sa + dy * ca
+			var e := (u * u) / (a * a) + (w * w) / (b * b)
+			if e > 1.0:
+				continue
+			var g := v * (0.8 if absf(w) < 0.8 else 1.0) * (1.0 - e * 0.18)  # the vein; darker at the rim
+			img.set_pixel(x, y, Color(g, g, g, 1.0))
+
+
+static func _line(img: Image, p0: Vector2, p1: Vector2, wid: float, v: float) -> void:
+	var n := int(p0.distance_to(p1)) + 1
+	var W := img.get_width()
+	for i in range(n + 1):
+		var p := p0.lerp(p1, float(i) / n)
+		for oy in range(-int(wid), int(wid) + 1):
+			for ox in range(-int(wid), int(wid) + 1):
+				var x := int(p.x) + ox
+				var y := int(p.y) + oy
+				if x >= 0 and y >= 0 and x < W and y < W and Vector2(ox, oy).length() <= wid * 0.75:
+					img.set_pixel(x, y, Color(v, v, v, 1.0))
+
+
+static func _card_mat(img: Image, bright: float) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = ImageTexture.create_from_image(img)
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+	m.alpha_scissor_threshold = 0.5
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.vertex_color_use_as_albedo = true
+	m.vertex_color_is_srgb = false
+	m.albedo_color = Color(bright, bright, bright)
+	m.backlight_enabled = true  # light through the leaves from behind, not black
+	m.backlight = Color(0.3, 0.35, 0.2)
+	m.roughness = 0.9
+	return m
+
+
+## Foliage for the solid crowns: a leafy pattern (clumps of leaves, light and dark),
+## mapped all round the crown (triplanar), with a matching bumpy normal map.
+static var foliage_mat: StandardMaterial3D = null
+
+
+static func foliage(needles := false) -> StandardMaterial3D:
+	if foliage_mat == null:
+		var mk := func(norm: bool, cell: bool) -> NoiseTexture2D:
+			var n := FastNoiseLite.new()
+			n.noise_type = FastNoiseLite.TYPE_CELLULAR if cell else FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+			n.frequency = 0.045 if cell else 0.02
+			n.cellular_return_type = FastNoiseLite.RETURN_DISTANCE2_SUB
+			n.fractal_octaves = 3
+			var t := NoiseTexture2D.new()
+			t.width = 256
+			t.height = 256
+			t.seamless = true
+			t.noise = n
+			t.as_normal_map = norm
+			t.bump_strength = 6.0
+			if not norm:
+				var g := Gradient.new()
+				g.set_color(0, Color(0.32, 0.36, 0.26))
+				g.set_color(1, Color(1.0, 1.0, 0.9))
+				g.add_point(0.45, Color(0.62, 0.68, 0.52))
+				t.color_ramp = g
+			return t
+		foliage_mat = StandardMaterial3D.new()
+		foliage_mat.albedo_texture = mk.call(false, true)
+		foliage_mat.normal_enabled = true
+		foliage_mat.normal_texture = mk.call(true, true)
+		foliage_mat.normal_scale = 1.4
+		foliage_mat.uv1_triplanar = true
+		foliage_mat.uv1_scale = Vector3(0.9, 0.9, 0.9)
+		foliage_mat.vertex_color_use_as_albedo = true
+		foliage_mat.vertex_color_is_srgb = false
+		foliage_mat.albedo_color = Color(1.25, 1.3, 1.15)
+		foliage_mat.roughness = 0.95
+		foliage_mat.backlight_enabled = true
+		foliage_mat.backlight = Color(0.15, 0.2, 0.1)
+	return foliage_mat
+
+
+## A lumpy ball (a subdivided sphere pushed in and out), shaded darker underneath and
+## inside (light does not get in there), added to st.
+static func _clump(st: SurfaceTool, c: Vector3, r: Vector3, rng: RandomNumberGenerator, top: float, bot: float) -> void:
+	var sm := SphereMesh.new()
+	sm.radius = 0.5
+	sm.height = 1.0
+	sm.radial_segments = 14
+	sm.rings = 8
+	var arr := sm.get_mesh_arrays()
+	var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+	var idx: PackedInt32Array = arr[Mesh.ARRAY_INDEX]
+	var ph := Vector3(rng.randf() * 9.0, rng.randf() * 9.0, rng.randf() * 9.0)
+	var pts := PackedVector3Array()
+	pts.resize(v.size())
+	for i in range(v.size()):
+		var d := v[i].normalized() if v[i].length() > 0.001 else Vector3.UP
+		var bump := 1.0 + 0.13 * sin(d.x * 5.0 + ph.x) * sin(d.y * 4.0 + ph.y) + 0.08 * sin(d.z * 7.0 + ph.z)
+		pts[i] = c + Vector3(d.x * r.x, d.y * r.y * 0.9, d.z * r.z) * bump
+	for k in idx:
+		var p := pts[k]
+		var d2 := (p - c).normalized()
+		var hgt := clampf((p.y - bot) / maxf(top - bot, 0.01), 0.0, 1.0)
+		var ao := lerpf(0.42, 1.0, pow(hgt, 0.8))
+		st.set_color(Color(ao, ao, ao))
+		st.set_normal(d2)
+		st.add_vertex(p)
+
+
+## A tree crown as the browser game drew it, done finer: a full, solid crown of leafy
+## clumps (no sky through it), darker underneath, and small leaves standing out all
+## round its edge so the outline is ragged and leafy, not a smooth ball.
 static func crown_mesh(box: AABB, seed_i: int) -> ArrayMesh:
 	var lm := leaves()
 	if lm == null:
 		return null
 	var c := box.get_center()
 	var r := box.size * 0.5
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var top := box.end.y
+	var bot := box.position.y
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7 + seed_i
-	var n := 34
+	# the solid clumps: one big in the middle, the rest round it, more of them up top
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_clump(st, c, r * 0.72, rng, top, bot)
+	var nc := 7
+	var spots: Array = []
+	for i in range(nc):
+		var a := TAU * (i + rng.randf() * 0.5) / nc
+		var up := rng.randf_range(-0.25, 0.6)
+		var d := Vector3(cos(a), up, sin(a)).normalized()
+		var at := c + d * r * 0.42
+		spots.append([at, rng.randf_range(0.42, 0.55)])
+		_clump(st, at, r * float(spots[-1][1]), rng, top, bot)
+	st.set_material(foliage())
+	var out := st.commit()
+	# small leaf cards on the clumps' surfaces, facing out
+	var st2 := SurfaceTool.new()
+	st2.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var n := 90
 	for i in range(n):
-		# spread over the sphere (golden spiral), a little jitter
-		var y := 1.0 - 2.0 * (i + 0.5) / n
-		var rr := sqrt(1.0 - y * y)
-		var th := i * 2.39996 + rng.randf() * 0.4
+		var y := 1.0 - 1.7 * (i + 0.5) / n
+		var rr := sqrt(maxf(0.0, 1.0 - y * y))
+		var th := i * 2.39996 + rng.randf() * 0.5
 		var dir := Vector3(cos(th) * rr, y, sin(th) * rr).normalized()
-		var at := c + dir * r * rng.randf_range(0.55, 0.85)
-		var up := Vector3.UP if absf(dir.y) < 0.9 else Vector3.RIGHT
-		var t1 := dir.cross(up).normalized().rotated(dir, rng.randf() * TAU)
+		var at := c + dir * r * rng.randf_range(0.86, 1.02)
+		var up2 := Vector3.UP if absf(dir.y) < 0.9 else Vector3.RIGHT
+		var t1 := dir.cross(up2).normalized().rotated(dir, rng.randf() * TAU)
 		var t2 := dir.cross(t1).normalized()
-		var sz := r.length() * rng.randf_range(0.5, 0.7)
+		t2 = (t2 + dir * 0.5).normalized()  # tipped outwards a little
+		var sz := r.length() * rng.randf_range(0.22, 0.32)
 		var corners := [at + (-t1 - t2) * sz, at + (t1 - t2) * sz, at + (t1 + t2) * sz, at + (-t1 + t2) * sz]
-		# the left two thirds of the sheet are loose leaves (the right third is the twig, solid)
-		var u0 := rng.randf_range(0.0, 0.3)
-		var uvs := [Vector2(u0, 1), Vector2(u0 + 0.36, 1), Vector2(u0 + 0.36, 0), Vector2(u0, 0)]
+		var uvs := [Vector2(0, 1), Vector2(1, 1), Vector2(1, 0), Vector2(0, 0)]
+		var hgt := clampf((at.y - bot) / maxf(top - bot, 0.01), 0.0, 1.0)
+		var ao := lerpf(0.55, 1.0, hgt)
 		for k in [0, 1, 2, 0, 2, 3]:
 			var p: Vector3 = corners[k]
-			st.set_normal(((p - c) / r).normalized())
-			st.set_uv(uvs[k])
-			st.add_vertex(p)
-	st.set_material(lm)
-	var out := st.commit()
-	# the core: the same round shape, smaller, so you never see through to the sky
-	var core := SphereMesh.new()
-	core.radius = 0.5
-	core.height = 1.0
-	core.radial_segments = 12
-	core.rings = 6
-	var carr := core.get_mesh_arrays()
-	var cv: PackedVector3Array = carr[Mesh.ARRAY_VERTEX]
-	for i in range(cv.size()):
-		cv[i] = c + cv[i] * r * 2.0 * 0.62
-	carr[Mesh.ARRAY_VERTEX] = cv
-	carr[Mesh.ARRAY_TANGENT] = null
-	out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, carr)
-	var cm := StandardMaterial3D.new()
-	cm.albedo_color = Color(0.55, 0.6, 0.45)
-	cm.vertex_color_use_as_albedo = true
-	cm.vertex_color_is_srgb = false
-	cm.roughness = 1.0
-	out.surface_set_material(1, cm)
-	return out
+			st2.set_color(Color(ao, ao, ao))
+			st2.set_normal(((p - c) / r).normalized())
+			st2.set_uv(uvs[k])
+			st2.add_vertex(p)
+	st2.set_material(lm)
+	return st2.commit(out)
 
 
 ## Fir fronds (fern_02's sheet): fir layers and the needle cards.
@@ -713,21 +856,7 @@ static var frond_mat: StandardMaterial3D = null
 
 static func fronds() -> StandardMaterial3D:
 	if frond_mat == null:
-		var img := Image.load_from_file(ProjectSettings.globalize_path(NATURE + "tex/fern.png"))
-		if img == null:
-			return null
-		img.generate_mipmaps()
-		frond_mat = StandardMaterial3D.new()
-		frond_mat.albedo_texture = ImageTexture.create_from_image(img)
-		frond_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
-		frond_mat.alpha_scissor_threshold = 0.45
-		frond_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-		frond_mat.vertex_color_use_as_albedo = true
-		frond_mat.vertex_color_is_srgb = false
-		frond_mat.albedo_color = Color(2.3, 2.4, 2.1)
-		frond_mat.backlight_enabled = true
-		frond_mat.backlight = Color(0.25, 0.35, 0.2)
-		frond_mat.roughness = 0.9
+		frond_mat = _card_mat(_cluster_img(true), 0.75)
 	return frond_mat
 
 
@@ -782,32 +911,42 @@ static func cone_mesh(box: AABB, seed_i: int) -> ArrayMesh:
 			var side := Vector3(-sin(a), 0, cos(a)) * out.length() * 0.38
 			var col: Array = fr[rng.randi() % fr.size()]
 			var nrm := (out.normalized() + Vector3.UP * 1.2).normalized()
-			var quad := [[p0 - side * 0.3, Vector2(col[0], 0.78)], [p0 + side * 0.3, Vector2(col[1], 0.78)], [p1 + side, Vector2(col[1], 0.04)], [p1 - side, Vector2(col[0], 0.04)]]
+			var quad := [[p0 - side * 0.3, Vector2(0, 1)], [p0 + side * 0.3, Vector2(1, 1)], [p1 + side, Vector2(1, 0)], [p1 - side, Vector2(0, 0)]]
 			for k in [0, 1, 2, 0, 2, 3]:
 				st.set_normal(nrm)
 				st.set_uv(quad[k][1])
 				st.add_vertex(quad[k][0])
 	st.set_material(fm)
 	var out_m := st.commit()
-	var core := CylinderMesh.new()
-	core.top_radius = 0.0
-	core.bottom_radius = 0.5
-	core.height = 1.0
-	core.radial_segments = 10
-	core.rings = 1
-	var carr := core.get_mesh_arrays()
-	var cv: PackedVector3Array = carr[Mesh.ARRAY_VERTEX]
-	for i in range(cv.size()):
-		cv[i] = Vector3(c.x + cv[i].x * rad.x * 1.2, bot + h * 0.15 + (cv[i].y + 0.5) * h * 0.8, c.z + cv[i].z * rad.y * 1.2)
-	carr[Mesh.ARRAY_VERTEX] = cv
-	carr[Mesh.ARRAY_TANGENT] = null
-	out_m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, carr)
-	var cm := StandardMaterial3D.new()
-	cm.albedo_color = Color(0.4, 0.5, 0.35)
-	cm.vertex_color_use_as_albedo = true
-	cm.vertex_color_is_srgb = false
-	cm.roughness = 1.0
-	out_m.surface_set_material(1, cm)
+	# the solid layer: a skirt of needles from the trunk out to a jagged, drooping rim,
+	# darker underneath and close to the trunk
+	var cs := SurfaceTool.new()
+	cs.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var seg := 22
+	var tip := Vector3(c.x, top, c.z)
+	var rim: Array = []
+	for i in range(seg + 1):
+		var a2 := TAU * i / seg
+		var jag := 1.0 if i % 2 == 0 else 0.78
+		jag *= rng.randf_range(0.92, 1.08)
+		var o := Vector3(cos(a2) * rad.x, 0, sin(a2) * rad.y) * 1.05 * jag
+		rim.append(Vector3(c.x, bot + h * (0.04 if i % 2 == 0 else 0.14), c.z) + o)
+	rim[seg] = rim[0]
+	var under := Vector3(c.x, bot + h * 0.3, c.z)
+	for i in range(seg):
+		var p0: Vector3 = rim[i]
+		var p1: Vector3 = rim[i + 1]
+		for q in [[tip, 1.0], [p0, 0.75], [p1, 0.75]]:
+			var nn := ((q[0] as Vector3) - Vector3(c.x, bot - h * 0.6, c.z)).normalized()
+			cs.set_color(Color(q[1], q[1], q[1]))
+			cs.set_normal(nn)
+			cs.add_vertex(q[0])
+		for q in [[p1, 0.4], [p0, 0.4], [under, 0.25]]:  # underneath, in shade
+			cs.set_color(Color(q[1], q[1], q[1]))
+			cs.set_normal(Vector3.DOWN)
+			cs.add_vertex(q[0])
+	cs.set_material(foliage())
+	cs.commit(out_m)
 	return out_m
 
 

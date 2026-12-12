@@ -280,7 +280,8 @@ func _ready() -> void:
 			add_child(preload("res://scripts/loot_test.gd").new())
 
 
-var sky_mat: ProceduralSkyMaterial
+var sky_mat: ShaderMaterial
+var cloud_drift := 0.0
 
 
 func _environment() -> void:
@@ -290,13 +291,11 @@ func _environment() -> void:
 	env = Environment.new()
 	# An overcast sky that also lights the world (ambient from the sky), shadows from the sun,
 	# and ambient occlusion in corners and under things (Forward+; the browser game's post.js AO).
-	sky_mat = ProceduralSkyMaterial.new()
-	sky_mat.sky_top_color = Color(0.36, 0.4, 0.46)
-	sky_mat.sky_horizon_color = Color(0.58, 0.6, 0.62)
-	sky_mat.ground_horizon_color = Color(0.4, 0.4, 0.38)
-	sky_mat.ground_bottom_color = Color(0.16, 0.16, 0.15)
-	sky_mat.sun_angle_max = 20.0
+	sky_mat = ShaderMaterial.new()
+	sky_mat.shader = preload("res://shaders/sky.gdshader")
 	var sky := Sky.new()
+	sky.process_mode = Sky.PROCESS_MODE_REALTIME  # the clouds move: redrawn cheaply every frame
+	sky.radiance_size = Sky.RADIANCE_SIZE_256
 	sky.sky_material = sky_mat
 	env.sky = sky
 	env.ssao_enabled = true
@@ -308,6 +307,7 @@ func _environment() -> void:
 	env.ssil_enabled = true  # light bouncing off walls and ground onto what is near (colour in the shade)
 	env.ssil_intensity = 0.8
 	env.background_mode = Environment.BG_SKY
+	env.fog_sky_affect = 0.3  # the clouds stay visible through the haze
 	env.background_color = Color(0.42, 0.44, 0.47) if day else Color(0.025, 0.03, 0.04)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	env.ambient_light_color = Color(0.55, 0.57, 0.6) if day else Color(0.38, 0.42, 0.52)
@@ -392,10 +392,15 @@ func _sky(dt: float) -> void:
 	env.background_color = day_bg.lerp(Color(0.025, 0.03, 0.04), d)
 	if sky_mat:  # the sky darkens with the night and the weather
 		var sk := (1.0 - d) * (0.55 + 0.45 * l)
-		sky_mat.sky_top_color = Color(0.02, 0.025, 0.035).lerp(Color(0.38, 0.5, 0.66).lerp(Color(0.42, 0.46, 0.5), 1.0 - l), sk)
-		sky_mat.sky_horizon_color = Color(0.03, 0.035, 0.045).lerp(Color(0.74, 0.77, 0.8).lerp(Color(0.62, 0.64, 0.66), 1.0 - l), sk)
-		sky_mat.ground_horizon_color = sky_mat.sky_horizon_color * 0.75
-		sky_mat.ground_bottom_color = sky_mat.sky_horizon_color * 0.3
+		var top := Color(0.02, 0.025, 0.035).lerp(Color(0.38, 0.5, 0.66).lerp(Color(0.42, 0.46, 0.5), 1.0 - l), sk)
+		var hor := Color(0.03, 0.035, 0.045).lerp(Color(0.74, 0.77, 0.8).lerp(Color(0.62, 0.64, 0.66), 1.0 - l), sk)
+		cloud_drift += dt * (0.004 + (1.0 - l) * 0.01)
+		sky_mat.set_shader_parameter("top_color", Vector3(top.r, top.g, top.b))
+		sky_mat.set_shader_parameter("horizon_color", Vector3(hor.r, hor.g, hor.b))
+		sky_mat.set_shader_parameter("ground_color", Vector3(hor.r, hor.g, hor.b) * 0.3)
+		sky_mat.set_shader_parameter("cover", clampf(0.3 + (1.0 - l) * 0.9, 0.0, 1.0))
+		sky_mat.set_shader_parameter("light", 1.0 - d)
+		sky_mat.set_shader_parameter("drift", cloud_drift)
 	env.fog_light_color = env.background_color
 	# Day as the browser game lit it: a bright sky light from above (its hemisphere light,
 	# warm-grey ground bounce) and a strong warm sun; grey and flat only when it is overcast.
