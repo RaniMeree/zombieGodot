@@ -8,11 +8,17 @@ extends Node3D
 ##   tyre: slow, pulls to one side. Hitting walls hard costs it; it hits the dead
 ##   (fast: dead, slower: knocked down).
 ## - E at its side: the glovebox and seats; at the back: the trunk (crowbar).
+## - X next to it (main.js repairCar): a mechanic looks it over first (every fault and
+##   what fixing it takes), then X again does the jobs one by one: a spare wheel and a
+##   jack for a flat, a car battery, a repair kit for an engine fault, screws and a
+##   screwdriver (or the kit) for the body. Needs Mechanics (a Mechanic, or the manual);
+##   a bike's flat only needs a patch kit, and anyone can use a repair kit on the body.
 
 const WT = preload("res://scripts/world_tiles.gd")
 const TANK := 50.0
 const PER_METRE := 0.25 / 1000.0
 const CAN := 10.0
+const ENGINE_FAULTS := ["", "snapped fan belt", "split radiator hose", "burnt-out starter motor", "fouled spark plugs"]
 const NEAR := 140.0
 const FAR := 170.0
 
@@ -54,7 +60,152 @@ func _here() -> Vector3:
 	return world.to_local(player.global_position)
 
 
+var act := {}  # a repair under way: {t, text, at, done}
+
+
+func _start(text: String, sec: float, done: Callable) -> void:
+	act = {"t": sec, "text": text, "at": player.global_position, "done": done}
+	_say(text)
+
+
+func _tick_act(dt: float) -> void:
+	if act.is_empty():
+		return
+	if player.global_position.distance_to(act.at) > 0.6 or not player.alive:
+		act = {}
+		_say("Stopped")
+		return
+	act.t -= dt
+	if act.t <= 0.0:
+		var f: Callable = act.done
+		act = {}
+		f.call()
+
+
+func _have(id: String) -> String:
+	return ("[x] " if player.inv.count(id) > 0 else "[ ] ") + preload("res://scripts/items.gd").item_name(id)
+
+
+func _knows() -> bool:
+	if player.skills.level("mechanics") >= 1:
+		return true
+	if player.inv.count("manual_mech") > 0:
+		_say("You don't know how yet. Read your car manual first (backpack, Read)")
+	else:
+		_say("You don't know how. A Mechanic can, or read a car manual (auto shops, garages)")
+	return false
+
+
+func examine(c: Dictionary) -> void:
+	var jobs: Array = []
+	if c.flat:
+		jobs.append("flat tyre: " + (_have("patchkit") if c.two else _have("sparewheel") + ", " + _have("jack")))
+	if int(c.dead) > 0:
+		jobs.append("battery dead: " + _have("carbattery"))
+	if int(c.eng) > 0:
+		jobs.append(ENGINE_FAULTS[int(c.eng)] + ": " + _have("repairkit"))
+	if float(c.hp) < 100.0:
+		jobs.append("body %d%%: %s" % [roundi(float(c.hp)), _have("repairkit") if player.inv.count("repairkit") > 0 else _have("screwdriver") + ", " + _have("screws")])
+	var fix := jobs.size()
+	jobs.append("tank empty: " + _have("fuel") + " (G)" if float(c.fuel) <= 0.0 else fuel_text(c))
+	_say("%s: %s\n%s" % [c.name, "It can be fixed: %d job%s. X to start" % [fix, "s" if fix > 1 else ""] if fix > 0 else "It runs. Nothing to fix", "\n".join(jobs)])
+	player.weapons.msg_t = 8.0
+	player.skills.gain("mechanics", 1)
+
+
+func repair() -> void:
+	var c = nearest()
+	if c == null:
+		_say("Stand next to a car to repair it")
+		return
+	var lv: int = player.skills.level("mechanics")
+	var fast := 1.0 - 0.1 * lv
+	if not c.get("looked", false) and lv >= 1 and (c.flat or int(c.dead) > 0 or int(c.eng) > 0 or float(c.hp) < 100.0):
+		c.looked = true
+		examine(c)
+		return
+	if c.flat and c.two:  # a bike: patch the inner tube and pump it up
+		if player.inv.count("patchkit") <= 0:
+			_say("Flat tyre on the %s. You need a tyre patch kit (garages, sheds, auto shops)" % c.name)
+			return
+		_start("Patching the tyre on the " + str(c.name), 6.0 * fast, func():
+			if player.inv.count("patchkit") > 0 and c.flat:
+				player.inv.remove("patchkit", 1)
+				c.flat = 0
+				player.skills.gain("mechanics", 2)
+				_say("Patched and pumped up. The %s rolls properly again" % c.name))
+		return
+	if int(c.eng) > 0 and not c.flat and int(c.dead) == 0:
+		if not _knows():
+			return
+		if player.inv.count("repairkit") <= 0:
+			_say("%s: %s. You need a car repair kit (auto shops, garages)" % [c.name, ENGINE_FAULTS[int(c.eng)]])
+			return
+		_start("Fixing the " + ENGINE_FAULTS[int(c.eng)], 12.0 * fast, func():
+			if player.inv.count("repairkit") > 0 and int(c.eng) > 0:
+				player.inv.remove("repairkit", 1)
+				c.eng = 0
+				c.hp = 100.0
+				player.skills.gain("mechanics", 6)
+				_say("Fixed. The %s will run%s" % [c.name, "" if float(c.fuel) > 0.0 else " once it has fuel"]))
+		return
+	if (c.flat or int(c.dead) > 0 or (player.inv.count("repairkit") <= 0 and not c.flat)) and not _knows():
+		return
+	if c.flat:
+		var miss: Array = []
+		for id in ["sparewheel", "jack"]:
+			if player.inv.count(id) <= 0:
+				miss.append(preload("res://scripts/items.gd").item_name(id))
+		if not miss.is_empty():
+			_say("Flat tyre. To change it you need: %s (trunks, auto shops, wrecks)" % ", ".join(miss))
+			return
+		_start("Changing the wheel on the " + str(c.name), 10.0 * fast, func():
+			if player.inv.count("sparewheel") > 0 and c.flat:
+				player.inv.remove("sparewheel", 1)
+				c.flat = 0
+				player.skills.gain("mechanics", 3)
+				player.skills.gain("strength", 1)
+				_say("New wheel on. The %s drives properly again" % c.name))
+		return
+	if int(c.dead) > 0:
+		if player.inv.count("carbattery") <= 0:
+			_say("Dead battery: the engine won't start. You need a car battery (auto shops, wrecks)")
+			return
+		_start("Fitting a battery in the " + str(c.name), 6.0 * fast, func():
+			if player.inv.count("carbattery") > 0 and int(c.dead) > 0:
+				player.inv.remove("carbattery", 1)
+				c.dead = 0
+				player.skills.gain("mechanics", 3)
+				_say("The %s starts again" % c.name))
+		return
+	if float(c.hp) >= 100.0:
+		_say("The %s needs no repair" % c.name)
+		return
+	if player.inv.count("repairkit") > 0:
+		_start("Repairing the %s with the kit" % c.name, 8.0, func():
+			if player.inv.count("repairkit") > 0:
+				player.inv.remove("repairkit", 1)
+				c.hp = 100.0
+				player.skills.gain("carpentry", 5)
+				_say("%s: body 100%%" % c.name))
+		return
+	var miss2: Array = []
+	for id in ["screwdriver", "screws"]:
+		if player.inv.count(id) <= 0:
+			miss2.append(preload("res://scripts/items.gd").item_name(id))
+	if not miss2.is_empty():
+		_say("To patch up the body you need: " + ", ".join(miss2))
+		return
+	_start("Patching up the " + str(c.name), 6.0 * fast, func():
+		if player.inv.count("screws") > 0:
+			player.inv.remove("screws", 1)
+			c.hp = minf(100.0, float(c.hp) + 25.0 + 5.0 * lv)
+			player.skills.gain("mechanics", 2)
+			_say("%s: body %d%%" % [c.name, roundi(float(c.hp))]))
+
+
 func _process(dt: float) -> void:
+	_tick_act(dt)
 	if list.is_empty() or player == null:
 		return
 	t -= dt
@@ -168,7 +319,9 @@ func hint() -> String:
 	var c = nearest()
 	if c == null:
 		return ""
-	return "F   " + ("Get on the " if c.two else "Get in the ") + str(c.name)
+	if not act.is_empty():
+		return "%s... %d s" % [act.text, ceili(act.t)]
+	return "F   " + ("Get on the " if c.two else "Get in the ") + str(c.name) + ("   X   look it over / repair" if (c.flat or int(c.dead) > 0 or int(c.eng) > 0 or float(c.hp) < 100.0) else "")
 
 
 func hud_line() -> String:
@@ -201,6 +354,10 @@ func _input(e: InputEvent) -> void:
 			if c != null:
 				get_in(c)
 				get_viewport().set_input_as_handled()
+	elif k == KEY_X and drive == null and act.is_empty() and player.in_car == null:
+		if nearest() != null:
+			get_viewport().set_input_as_handled()
+			repair()
 	elif k == KEY_G and drive == null:
 		var c = nearest()
 		if c != null and not c.pedal:
@@ -435,3 +592,25 @@ func _test() -> void:
 	await get_tree().create_timer(4.0).timeout
 	Input.action_release("move_forward")
 	print("DRIVE after 4 s: speed ", snappedf(float(best.speed) * 3.6, 0.1), " km/h, moved ", snappedf(Vector2(float(best.x), float(best.z)).distance_to(at), 0.1), " m, fuel ", snappedf(float(best.fuel), 0.001), ", body ", best.hp)
+	# Repairs: a flat and a dead battery, as a mechanic with the parts.
+	await get_tree().create_timer(2.0).timeout
+	get_out()
+	await get_tree().create_timer(1.0).timeout
+	best.flat = 1
+	best.dead = 1
+	best.looked = false
+	player.skills.lv["mechanics"] = 1
+	player.inv.give("sparewheel")
+	player.inv.give("jack")
+	player.inv.give("carbattery")
+	var where: Vector3 = player.global_position
+	repair()
+	print("REPAIR look: ", player.weapons.msg.split("\n")[0])
+	for i in range(2):
+		repair()
+		print("REPAIR job: ", act.get("text", "none"))
+		act.t = 0.0
+		act.at = player.global_position
+		await get_tree().process_frame
+		await get_tree().process_frame
+	print("REPAIR flat ", best.flat, " dead ", best.dead, "  spare left ", player.inv.count("sparewheel"), "  mechanics xp ", player.skills.xp["mechanics"], "  near ", nearest() != null, " ", where.distance_to(player.global_position))
