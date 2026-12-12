@@ -496,6 +496,7 @@ func _instances(key: String) -> Node3D:
 		mm.instance_count = int(d[kind][0])
 		mm.buffer = Marshalls.base64_to_raw(str(d[kind][1])).to_float32_array()
 		var mi := MultiMeshInstance3D.new()
+		mi.name = kind  # trees.gd finds the trunks by name
 		mi.multimesh = mm
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		root.add_child(mi)

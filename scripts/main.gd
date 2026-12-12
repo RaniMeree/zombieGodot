@@ -95,6 +95,7 @@ func _ready() -> void:
 		if not "--noworld" in args and DirAccess.dir_exists_absolute("res://export_out/mats"):
 			var wt := preload("res://scripts/world_tiles.gd").new()
 			wt.name = "World"
+			wt.add_to_group("world")
 			wt.player = player
 			add_child(wt)
 		var lt := preload("res://scripts/loot.gd").new()
@@ -135,6 +136,12 @@ func _ready() -> void:
 		pk.setup(player)
 		if sv.loaded_data.has("picks"):
 			pk.load_state(sv.loaded_data.picks)
+		var tre := preload("res://scripts/trees.gd").new()
+		tre.add_to_group("trees")
+		add_child(tre)
+		tre.setup(player)
+		if sv.loaded_data.has("felled"):
+			tre.load_state(sv.loaded_data.felled)
 		var bu := preload("res://scripts/build.gd").new()
 		bu.add_to_group("build")
 		add_child(bu)
