@@ -147,7 +147,25 @@ func _floor(id: String, k: int) -> Node3D:
 			root.visible = false
 			add_child(root)
 		n.floors[k] = root
+		_dead_upstairs(n.rec, k)
 	return n.floors[k]
+
+
+## The dead up there (floors.js: hospital 5, police 4, hotels, gyms and
+## restaurants 3, the rest 2, and maybe one more), the first time you come up.
+func _dead_upstairs(r: Dictionary, k: int) -> void:
+	var zm := get_tree().get_first_node_in_group("zombies")
+	if zm == null or r.rect == null or k > int(r.reach):
+		return
+	var q: Array = r.rect
+	var a: Vector3 = world.to_global(Vector3(float(q[0]), 0.0, float(q[1])))
+	var area := Rect2(a.x, a.z, float(q[2]), float(q[3]))
+	var name := str(r.label).to_lower()
+	var n := 2
+	for key in {"hospital": 5, "police": 4, "hotel": 3, "gym": 3, "restaurant": 3}:
+		if name.contains(key):
+			n = {"hospital": 5, "police": 4, "hotel": 3, "gym": 3, "restaurant": 3}[key]
+	zm.spawn_floor("%s_%d" % [r.id, k], k, area, world.to_global(Vector3(0, WT.floor_y(k), 0)).y, n + randi() % 2)
 
 
 ## The stair spot you stand at (on your floor, within 1.2 m), as [building, spot].
@@ -283,4 +301,11 @@ func _test() -> void:
 	player.yaw = atan2(-sin(open_a * PI / 4.0), -cos(open_a * PI / 4.0))  # look down the open way
 	await get_tree().create_timer(1.0).timeout
 	print("STAIRS cam ", world.to_local(player.cam.global_position), " arm ", player.arm.get_hit_length())
+	var zm := get_tree().get_first_node_in_group("zombies")
+	if zm:
+		var up := 0
+		for z in zm.list:
+			if z.lv > 0 and z.alive:
+				up += 1
+		print("STAIRS dead upstairs ", up, " you on floor ", zm.player_level())
 	print("STAIRS now at ", q, " level ", level_of(q.y), " on floor ", player.is_on_floor(), " shown ", shown != null)

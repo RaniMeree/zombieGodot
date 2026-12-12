@@ -18,6 +18,7 @@ var nz := 0
 var block := PackedByteArray()
 var dist := PackedInt32Array()
 var queue := PackedInt32Array()
+var y_base := 0.0  # the floor this grid is for (an upper floor: floors.gd's height)
 
 
 ## The grid over a square of the world round (cx, cz), half-size `half`,
@@ -72,7 +73,7 @@ func _fill(shapes: Array, area: Rect2) -> void:
 		else:
 			lo = Vector2(minf(lo.x, g.position.x), minf(lo.y, g.position.z))
 			hi = Vector2(maxf(hi.x, g.end.x), maxf(hi.y, g.end.z))
-		if g.end.y < 0.3 or g.position.y > 1.6:
+		if g.end.y < y_base + 0.3 or g.position.y > y_base + 1.6:
 			continue  # the ground, kerbs, awnings and signs overhead
 		boxes.append(g)
 	x0 = lo.x - 2.0

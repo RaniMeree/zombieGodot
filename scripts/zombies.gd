@@ -107,6 +107,43 @@ func _open(x: float, z: float) -> bool:
 	return not nav.blocked(x, z) if nav.inside(x, z) else true
 
 
+## Its floor's walk grid.
+func _nv(z):
+	return z.nv if z.nv != null else nav
+
+
+## Which floor you are on (0 the street).
+func player_level() -> int:
+	var y: float = player.global_position.y + 0.04
+	return 0 if y < 1.6 else maxi(1, roundi((y - 3.05) / 3.0) + 1)
+
+
+## The dead on an upper floor (floors.js b.upSpawns), put there the first time
+## you come up: `area` the building in Godot x, z; `y` the floor's height.
+var floor_navs := {}
+
+
+func spawn_floor(key: String, k: int, area: Rect2, y: float, n: int) -> void:
+	if floor_navs.has(key) or world_node == null:
+		return
+	var fnav = preload("res://scripts/nav.gd").new()
+	fnav.y_base = y
+	fnav.build_window([world_node], area.get_center(), maxf(area.size.x, area.size.y) * 0.5 + 3.0)
+	floor_navs[key] = fnav
+	if n <= 0:
+		return
+	var keep = nav
+	nav = fnav
+	var made: Array = spawn(n, player.global_position.x, player.global_position.z, 6.0, area.grow(-0.6))  # not on top of you at the stair door
+	nav = keep
+	for z in made:
+		z.position.y = y
+		z.lv = k
+		z.nv = fnav
+		z.home = area
+	print("Upstairs: %d of the dead on floor %d (%s)" % [made.size(), k, key])
+
+
 ## The walk grid round (px, pz), from the City and the old world's squares.
 func _window(px: float, pz: float) -> void:
 	var t0 := Time.get_ticks_msec()
@@ -590,7 +627,7 @@ func _hold_tick(dt: float) -> void:
 		_free("broke")
 		return
 	if not held.down:
-		z.position = Vector3(pp.x + d.x * 0.55, 0, pp.z + d.y * 0.55)
+		z.position = Vector3(pp.x + d.x * 0.55, z.position.y, pp.z + d.y * 0.55)
 		z.kx = 0.0
 		z.kz = 0.0
 		z.rot = atan2(-d.x, -d.y)
@@ -647,6 +684,10 @@ func _process(dt: float) -> void:
 	nav_t -= dt
 	if nav_t <= 0.0:
 		nav.update(px, pz)
+		for fk in floor_navs:  # the floor you are on, upstairs
+			var fn = floor_navs[fk]
+			if absf(fn.y_base - pp.y) < 1.0 and fn.win.has_point(Vector2(px, pz)):
+				fn.update(px, pz)
 		nav_t = 0.2
 	var w = player.weapons
 	if w != null and w.noise_t > noise_seen:
@@ -670,9 +711,11 @@ func _process(dt: float) -> void:
 	var lit: bool = player.torch.visible
 	var now := Time.get_ticks_msec()
 
+	var plv := player_level()
 	for z in list:
 		var dxp: float = z.position.x - px
 		var dzp: float = z.position.z - pz
+		var tgt: bool = target and z.lv == plv  # on another floor it can't get at you
 		z.far = absf(dxp) > WAKE or absf(dzp) > WAKE
 		var shown := absf(dxp) < SHOW and absf(dzp) < SHOW
 		if shown and z.body == null and made_this_frame < 2:
@@ -695,8 +738,8 @@ func _process(dt: float) -> void:
 			if z.far:
 				continue
 			var d := Vector2(dxp, dzp).length()
-			var same: bool = target and z.home.has_point(Vector2(px, pz))
-			if target and (d < 2.2 or (same and d < (4.0 if player.sneaking else 9.0) and randf() < dt * (0.4 if player.sneaking else 1.2) and _sees(z, d)) or z.alert_t > 0.0 or z.hit_t > 0.0):
+			var same: bool = tgt and z.home.has_point(Vector2(px, pz))
+			if tgt and (d < 2.2 or (same and d < (4.0 if player.sneaking else 9.0) and randf() < dt * (0.4 if player.sneaking else 1.2) and _sees(z, d)) or z.alert_t > 0.0 or z.hit_t > 0.0):
 				wake(z)
 			else:
 				z.speed = 0.0
@@ -709,7 +752,7 @@ func _process(dt: float) -> void:
 		if z.far:
 			continue
 		if z.crawler:
-			_crawl(z, dt, px, pz, sense, target)
+			_crawl(z, dt, px, pz, sense, tgt)
 			continue
 		if held != null and held.down and z in held.eaters:
 			z.animate(dt)
@@ -732,9 +775,9 @@ func _process(dt: float) -> void:
 					z.sleep = true
 		var f: float = maxf(0.0, 1.0 - z.age / FRESH_DAYS) if z.fresh and (night or z.roused) else 0.0
 		var zs: float = sense * (1.0 + 0.6 * f) * (0.5 if z.eating else 1.0)
-		if target:
+		if tgt:
 			var rng := Vector2(dxp, dzp).length()
-			var pd: float = nav.path_dist(z.position.x, z.position.z)
+			var pd: float = _nv(z).path_dist(z.position.x, z.position.z)
 			z.alert_t = maxf(0.0, z.alert_t - dt)
 			z.mem_t = maxf(0.0, z.mem_t - dt)
 			# A loud noise right where you are tells every one in earshot where you are, walls or not.
@@ -771,7 +814,7 @@ func _process(dt: float) -> void:
 					leave_body(z)  # looks up from its meal: you are fresher
 				var dirv := dv / d
 				if contact and d >= 1.3:
-					var nd: Vector2 = nav.dir(z.position.x, z.position.z)
+					var nd: Vector2 = _nv(z).dir(z.position.x, z.position.z)
 					if nd != Vector2.ZERO:
 						dirv = nd
 				mx = dirv.x
@@ -878,7 +921,7 @@ func _process(dt: float) -> void:
 			z.rot += diff * minf(1.0, dt * 5.0)
 		z.animate(dt)
 
-	_separate(px, pz)
+	_separate(px, pz, plv)
 	# Bodies stay on the ground for a while, then are cleared.
 	for i in range(list.size() - 1, -1, -1):
 		var z = list[i]
@@ -907,7 +950,7 @@ func _crawl(z, dt: float, px: float, pz: float, sense: float, target: bool) -> v
 		z.chasing = true
 		var dirv := dv / d
 		if d >= 1.3:
-			var nd: Vector2 = nav.dir(z.position.x, z.position.z)
+			var nd: Vector2 = _nv(z).dir(z.position.x, z.position.z)
 			if nd != Vector2.ZERO:
 				dirv = nd
 		var diff := wrapf(atan2(dirv.x, dirv.y) - z.rot, -PI, PI)
@@ -934,16 +977,18 @@ func _crawl(z, dt: float, px: float, pz: float, sense: float, target: bool) -> v
 func _move(z, dx: float, dz: float) -> void:
 	var x: float = z.position.x
 	var zz: float = z.position.z
-	if not nav.blocked(x + dx, zz + dz):
-		z.position = Vector3(x + dx, 0, zz + dz)
-	elif not nav.blocked(x + dx, zz):
-		z.position = Vector3(x + dx, 0, zz)
-	elif not nav.blocked(x, zz + dz):
-		z.position = Vector3(x, 0, zz + dz)
+	var y: float = z.position.y
+	var n = _nv(z)
+	if not n.blocked(x + dx, zz + dz):
+		z.position = Vector3(x + dx, y, zz + dz)
+	elif not n.blocked(x + dx, zz):
+		z.position = Vector3(x + dx, y, zz)
+	elif not n.blocked(x, zz + dz):
+		z.position = Vector3(x, y, zz + dz)
 
 
 func _hit_wall_ahead(z, mx: float, mz: float) -> bool:
-	return nav.blocked(z.position.x + mx * 0.6, z.position.z + mz * 0.6)
+	return _nv(z).blocked(z.position.x + mx * 0.6, z.position.z + mz * 0.6)
 
 
 ## Can it see you? In range (less in the dark unless your light is on, less when
@@ -967,7 +1012,7 @@ func _wall_between(z, pp: Vector3) -> bool:
 
 
 ## Keep them from stacking on each other and on you.
-func _separate(px: float, pz: float) -> void:
+func _separate(px: float, pz: float, plv := 0) -> void:
 	var near: Array = []
 	for z in list:
 		if z.alive and not z.far:
@@ -976,6 +1021,8 @@ func _separate(px: float, pz: float) -> void:
 		var a = near[i]
 		for j in range(i + 1, near.size()):
 			var b = near[j]
+			if a.lv != b.lv:
+				continue
 			var dx: float = b.position.x - a.position.x
 			var dz: float = b.position.z - a.position.z
 			var d2 := dx * dx + dz * dz
@@ -985,7 +1032,7 @@ func _separate(px: float, pz: float) -> void:
 			var push := (0.7 - d) * 0.5
 			_move(a, -dx / d * push, -dz / d * push)
 			_move(b, dx / d * push, dz / d * push)
-		if held != null and (a == held.z or a in held.eaters):
+		if (held != null and (a == held.z or a in held.eaters)) or a.lv != plv:
 			continue
 		var ex: float = a.position.x - px
 		var ez: float = a.position.z - pz

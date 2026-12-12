@@ -417,7 +417,7 @@ func _boxes(name: String) -> StaticBody3D:
 		var z1: float = b[3]
 		if in_city((x0 + x1) * 0.5, (z0 + z1) * 0.5, 2.0):
 			continue
-		var h: float = b[4] if float(b[4]) > 0.0 else STOREY + 0.8
+		var h: float = b[4] if float(b[4]) > 0.0 else 2.95  # one floor: up to the floor above (its slab is floors.gd's)
 		var y0: float = floor_y(int(b[5]))
 		var cs := CollisionShape3D.new()
 		var bs := BoxShape3D.new()
