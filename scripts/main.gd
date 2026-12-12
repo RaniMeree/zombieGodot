@@ -129,6 +129,15 @@ func _ready() -> void:
 		dr.setup(player)
 		if sv.loaded_data.has("doors"):
 			dr.load_state(sv.loaded_data.doors)
+		var pk := preload("res://scripts/picks.gd").new()
+		pk.add_to_group("picks")
+		add_child(pk)
+		pk.setup(player)
+		if sv.loaded_data.has("picks"):
+			pk.load_state(sv.loaded_data.picks)
+		var mp := preload("res://scripts/map.gd").new()
+		add_child(mp)
+		mp.setup(player)
 		var bo := preload("res://scripts/boom.gd").new()
 		bo.add_to_group("boom")
 		add_child(bo)

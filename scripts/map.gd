@@ -1,0 +1,249 @@
+extends CanvasLayer
+## The map (the browser game's minimap.js and mapart.js). With a map in your
+## backpack: a corner map turned with the camera, so "up" on it is "up" on screen,
+## about 150 m round you. M opens the whole painted map: scroll to zoom, drag to
+## move, M or Esc to close. The picture is painted once by the export
+## (tools/export/run_map.mjs: export_out/map.png); the Godot City and every house
+## the export found are drawn on top of it here.
+
+const WT = preload("res://scripts/world_tiles.gd")
+const CORNER := 210.0
+const VIEW := 150.0  # metres from the centre to the corner map's edge
+
+var player
+var tex: ImageTexture
+var ppm := 0.6
+var bounds := Rect2()  # old-world metres: x0, z0, width, depth
+var corner: Control
+var full: Control
+var zoom := 1.0
+var center := Vector2.ZERO  # old-world metres at the middle of the full map
+var dragging := false
+var follow := true
+
+
+func setup(p) -> void:
+	player = p
+	layer = 5
+	corner = Control.new()
+	corner.clip_contents = true
+	corner.size = Vector2(CORNER, CORNER)
+	corner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	corner.draw.connect(_draw_corner)
+	add_child(corner)
+	full = Control.new()
+	full.set_anchors_preset(Control.PRESET_FULL_RECT)
+	full.visible = false
+	full.mouse_filter = Control.MOUSE_FILTER_STOP
+	full.draw.connect(_draw_full)
+	full.gui_input.connect(_full_input)
+	add_child(full)
+	var d := WT.DIR
+	if not FileAccess.file_exists(d + "map.png") or not FileAccess.file_exists(d + "map.json"):
+		print("Map: no map.png (run tools/export/run_map.mjs)")
+		return
+	var j = JSON.parse_string(FileAccess.get_file_as_string(d + "map.json"))
+	ppm = float(j.ppm)
+	var b: Dictionary = j.bounds
+	bounds = Rect2(float(b.x0), float(b.z0), float(b.x1) - float(b.x0), float(b.z1) - float(b.z0))
+	var img := Image.load_from_file(d + "map.png")
+	if img == null:
+		return
+	img.convert(Image.FORMAT_RGBA8)
+	_paint_houses(img)
+	_paint_city(img)
+	tex = ImageTexture.create_from_image(img)
+	print("Map: ", img.get_width(), "x", img.get_height())
+
+
+# ---------- painting the picture ----------
+
+func _px(x: float, z: float) -> Vector2:  # old-world metres -> picture pixels (north up)
+	return Vector2((x - bounds.position.x) * ppm, (bounds.end.y - z) * ppm)
+
+
+func _rect(img: Image, x0: float, z0: float, x1: float, z1: float, c: Color) -> void:
+	var a := _px(x0, z1)
+	var b := _px(x1, z0)
+	var r := Rect2i(Vector2i(floori(a.x), floori(a.y)), Vector2i(maxi(1, ceili(b.x - a.x)), maxi(1, ceili(b.y - a.y))))
+	r = r.intersection(Rect2i(0, 0, img.get_width(), img.get_height()))
+	if r.size.x > 0 and r.size.y > 0:
+		img.fill_rect(r, c)
+
+
+## The houses the export listed with doors (the late towns' too): roofs from above.
+func _paint_houses(img: Image) -> void:
+	var dir := WT.DIR + "doors/"
+	if not DirAccess.dir_exists_absolute(dir):
+		return
+	var roof := Color("#8a8478")
+	var shade := Color(0, 0, 0, 0.35)
+	for f in DirAccess.get_files_at(dir):
+		var d = JSON.parse_string(FileAccess.get_file_as_string(dir + f))
+		if not d is Dictionary:
+			continue
+		for h in d.get("houses", []):
+			var x0 := float(h.x0)
+			var z0 := float(h.z0)
+			if WT.in_city(x0, z0, 0.0):
+				continue
+			_rect(img, x0 + 1.5, z0 - 1.5, x0 + float(h.w) + 1.5, z0 + float(h.d) - 1.5, roof.darkened(0.6))
+			_rect(img, x0, z0, x0 + float(h.w), z0 + float(h.d), roof)
+
+
+## The Godot City: its paved ground, then every building as a dark roof.
+func _paint_city(img: Image) -> void:
+	var city := get_tree().get_first_node_in_group("city")
+	if city == null:
+		city = get_parent().get_node_or_null("City")
+	if city == null or not city.has_meta("footprints"):
+		return
+	var at := -WT.to_godot(0, 0)  # Godot origin in old metres
+	var e: Vector2 = city.get_meta("extent")
+	_rect(img, at.x - e.x, at.z - e.y, at.x + e.x, at.z + e.y, Color("#d6cfbf"))
+	for fp in city.get_meta("footprints"):
+		var r: Rect2 = fp[0]
+		var x0 := at.x + r.position.x
+		var z0 := at.z + r.position.y
+		_rect(img, x0 + 1.0, z0 - 1.0, x0 + r.size.x + 1.0, z0 + r.size.y - 1.0, Color(0.2, 0.2, 0.19))
+		_rect(img, x0, z0, x0 + r.size.x, z0 + r.size.y, Color("#6e6c68") if str(fp[1]) != "police" else Color("#4a74c0"))
+
+
+# ---------- showing it ----------
+
+func has_map() -> bool:
+	return player != null and player.inv.count("map") > 0 and tex != null
+
+
+func _you() -> Vector2:  # where you are, old-world metres
+	var g: Vector3 = player.global_position
+	return Vector2(g.x - 2063.0, g.z + 1163.0)
+
+
+func _cam_yaw() -> float:
+	return player.cam_yaw.global_rotation.y if player.cam_yaw else 0.0
+
+
+func _process(_dt: float) -> void:
+	if player == null:
+		return
+	var vp := get_viewport().get_visible_rect().size
+	corner.position = Vector2(vp.x - CORNER - 16.0, 160.0)
+	corner.visible = has_map() and not full.visible
+	if corner.visible:
+		corner.queue_redraw()
+	if full.visible:
+		if follow:
+			center = _you()
+		full.queue_redraw()
+
+
+func _draw_corner() -> void:
+	if tex == null or player == null:
+		return
+	var c := Vector2(CORNER, CORNER) / 2.0
+	corner.draw_rect(Rect2(Vector2.ZERO, corner.size), Color(0.08, 0.1, 0.08, 0.85))
+	var you := _you()
+	var k := (CORNER / 2.0) / VIEW  # screen pixels a metre
+	# Turned so the camera's forward is up: Godot yaw 0 looks along -z (north on the picture).
+	var yaw := _cam_yaw()
+	corner.draw_set_transform(c, yaw, Vector2.ONE * (k / ppm))
+	var p := _px(you.x, you.y)
+	corner.draw_texture(tex, -p)
+	corner.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	_arrow(corner, c, yaw - _face(), 9.0)
+	corner.draw_rect(Rect2(Vector2.ZERO, corner.size), Color(0.8, 0.85, 0.7, 0.6), false, 2.0)
+	var n := c + Vector2(0, -CORNER / 2.0 + 12.0).rotated(yaw)  # north
+	corner.draw_string(ThemeDB.fallback_font, n - Vector2(4, -5), "N", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(1, 0.9, 0.6))
+
+
+func _face() -> float:  # which way you face (Godot yaw: 0 is north, -z)
+	return player.model.global_rotation.y if player.model else _cam_yaw()
+
+
+func _arrow(ctl: Control, at: Vector2, rot: float, s: float) -> void:
+	var pts := PackedVector2Array([Vector2(0, -s), Vector2(s * 0.65, s * 0.75), Vector2(0, s * 0.35), Vector2(-s * 0.65, s * 0.75)])
+	var out := PackedVector2Array()
+	for q in pts:
+		out.append(at + q.rotated(rot))
+	ctl.draw_colored_polygon(out, Color("#ffd46a"))
+	out.append(out[0])
+	ctl.draw_polyline(out, Color.BLACK, 1.5)
+
+
+func _full_scale() -> float:  # screen pixels a metre
+	var vp := full.size
+	return minf(vp.x / bounds.size.x, vp.y / bounds.size.y) * zoom
+
+
+func _draw_full() -> void:
+	var vp := full.size
+	full.draw_rect(Rect2(Vector2.ZERO, vp), Color(0.03, 0.035, 0.04, 0.96))
+	if tex == null:
+		full.draw_string(ThemeDB.fallback_font, vp / 2.0 - Vector2(140, 0), "No map picture yet (run the map export)", HORIZONTAL_ALIGNMENT_LEFT, -1, 18)
+		return
+	var k := _full_scale()
+	var mid := vp / 2.0
+	var p := _px(center.x, center.y)
+	full.draw_set_transform(mid - p * (k / ppm), 0.0, Vector2.ONE * (k / ppm))
+	full.draw_texture(tex, Vector2.ZERO)
+	full.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	var you := _you()
+	var sp := mid + Vector2(you.x - center.x, center.y - you.y) * k
+	_arrow(full, sp, -_face(), 11.0)
+	var f := ThemeDB.fallback_font
+	full.draw_string(f, Vector2(20, vp.y - 24), "Scroll to zoom, drag to move, C to centre on you, M or Esc to close", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(0.9, 0.93, 0.85))
+	var col := "ABCDEFGHIJ"[clampi(floori((you.x - bounds.position.x) / 1000.0), 0, 9)]
+	var row := floori((bounds.end.y - you.y) / 1000.0) + 1
+	full.draw_string(f, Vector2(20, 34), "You are in square %s%d" % [col, row], HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(1, 0.83, 0.42))
+
+
+func toggle() -> void:
+	if not full.visible and player.inv.count("map") <= 0:
+		player.weapons._say("You have no map")
+		return
+	full.visible = not full.visible
+	if full.visible:
+		follow = true
+		zoom = 3.0
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	else:
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+func _full_input(e: InputEvent) -> void:
+	if e is InputEventMouseButton and e.pressed:
+		var old := zoom
+		if e.button_index == MOUSE_BUTTON_WHEEL_UP:
+			zoom = minf(40.0, zoom * 1.2)
+		elif e.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			zoom = maxf(1.0, zoom / 1.2)
+		if zoom != old:  # zoom about the mouse
+			var k0 := minf(full.size.x / bounds.size.x, full.size.y / bounds.size.y)
+			var m: Vector2 = (e.position - full.size / 2.0)
+			var w := center + Vector2(m.x, -m.y) / (k0 * old)
+			center = w - Vector2(m.x, -m.y) / (k0 * zoom)
+			follow = false
+	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
+		dragging = e.pressed
+	elif e is InputEventMouseMotion and dragging:
+		var k := _full_scale()
+		center -= Vector2(e.relative.x, -e.relative.y) / k
+		follow = false
+
+
+func _unhandled_input(e: InputEvent) -> void:
+	if not (e is InputEventKey and e.pressed and not e.echo):
+		return
+	if get_viewport().gui_get_focus_owner() is LineEdit:
+		return
+	var k := (e as InputEventKey).keycode
+	if k == KEY_M:
+		toggle()
+		get_viewport().set_input_as_handled()
+	elif full.visible and k == KEY_ESCAPE:
+		toggle()
+		get_viewport().set_input_as_handled()
+	elif full.visible and k == KEY_C:
+		follow = true
+		get_viewport().set_input_as_handled()

@@ -34,6 +34,7 @@ var quarters: Array = []
 var yards: Array = []
 var interiors  # interiors.gd: the walk-in police station and flats
 var containers: Array = []  # [position, kind, label]: places you can search (items.gd tables)
+var footprints: Array = []  # [Rect2, label] of every building, for the map (map.gd)
 
 
 func build(seed_val: int = 1928) -> Node3D:
@@ -58,6 +59,8 @@ func build(seed_val: int = 1928) -> Node3D:
 	root.set_meta("interior_views", interiors.views)
 	root.set_meta("interior_rects", interiors.rects)
 	root.set_meta("containers", containers)
+	root.set_meta("footprints", footprints)
+	root.set_meta("extent", Vector2(RING_IN.x + RING_DEPTH + 20.0, RING_IN.y + RING_DEPTH + 20.0))
 	return root
 
 
@@ -197,6 +200,7 @@ func _floors_h(floors: int) -> float:
 ## One building: a merged mesh, a box collider and a box occluder.
 func _building(parent: Node3D, r: Rect2, h: float, col: Color, label: String) -> StaticBody3D:
 	count += 1
+	footprints.append([r, label])
 	var body := StaticBody3D.new()
 	body.name = "%s_%d" % [label, count]
 	var c := Vector3(r.position.x + r.size.x / 2.0, 0, r.position.y + r.size.y / 2.0)
