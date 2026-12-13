@@ -9,11 +9,16 @@ extends Node3D
 const WT = preload("res://scripts/world_tiles.gd")
 const CELL := 60.0
 const SHOW := 110.0
+## What the people left lying on the floors (Poly Haven models, CC0; tools/assets/prep.mjs):
+## [file, weight, radius, can tip over]
+const CLUTTER := {"box": [0.3, 0.32, true], "trashbag": [0.2, 0.3, false], "chair": [0.2, 0.36, true],
+	"bottles": [0.15, 0.2, false], "pillows": [0.15, 0.3, false]}
+var aabbs := {}
 
 var mat: StandardMaterial3D
 var meshes := {}
 var cells := {}   # "kind|i_j" -> Array[Transform3D]
-var stats := {"homes": 0, "porches": 0}
+var stats := {"homes": 0, "porches": 0, "clutter": 0}
 
 
 static func in_city(x: float, z: float) -> bool:
@@ -67,6 +72,7 @@ func setup() -> void:
 				elif roll < 0.55:
 					_add("canopy", g, yaw, Vector3.ONE)
 					stats.porches += 1
+	_clutter(houses, doors)
 	for key in cells:
 		var kind: String = key.get_slice("|", 0)
 		var list: Array = cells[key]
@@ -78,14 +84,15 @@ func setup() -> void:
 			mm.set_instance_transform(k, list[k])
 		var mi := MultiMeshInstance3D.new()
 		mi.multimesh = mm
-		mi.material_override = mat
+		if not CLUTTER.has(kind):
+			mi.material_override = mat
 		mi.name = key.replace("|", "_")
-		mi.visibility_range_end = SHOW
+		mi.visibility_range_end = 35.0 if CLUTTER.has(kind) else SHOW
 		mi.visibility_range_end_margin = 10.0
-		var small := kind == "step"
+		var small := kind == "step" or CLUTTER.has(kind)
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if small else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		add_child(mi)
-	print("City homes dressed: %d homes, %d porches" % [stats.homes, stats.porches])
+	print("City homes dressed: %d homes, %d porches, %d things left lying inside" % [stats.homes, stats.porches, stats.clutter])
 
 
 ## Which side of the house `p` stands on (the outward normal), or zero when it isn't on an edge.
@@ -215,3 +222,92 @@ func _step() -> Mesh:
 	_box(st, Vector3(-0.6, -0.04, 0.0), Vector3(0.6, 0.11, 0.08), Color(0.42, 0.41, 0.38))  # the threshold
 	st.index()
 	return st.commit()
+
+
+
+# ---------- what was left on the floors ----------
+
+## 2-4 things on the floor of every home, clear of its furniture and walls (the
+## export's solid boxes) and of its doors. Seeded by the house, so they never move.
+func _clutter(houses: Array, doors: Dictionary) -> void:
+	for kind in CLUTTER:
+		var m := WT.real_mesh_at("res://assets/props/home/", kind)
+		if m == null:
+			push_warning("no clutter model " + kind)
+			return
+		meshes[kind] = m
+		aabbs[kind] = m.get_aabb()
+	# The solid boxes of the City's squares (walls, furniture), ground floor only, by 2 m square.
+	var grid := {}
+	for f in DirAccess.get_files_at(WT.DIR):
+		if not (f.begins_with("tB_") and f.ends_with(".boxes.json")):
+			continue
+		var d = JSON.parse_string(FileAccess.get_file_as_string(WT.DIR + f))
+		var list: Array = d if d is Array else (d.get("boxes", []) if d is Dictionary else [])
+		for b in list:
+			if int(b[5]) != 0:
+				continue
+			var r := Rect2(float(b[0]), float(b[1]), float(b[2]) - float(b[0]), float(b[3]) - float(b[1]))
+			for i in range(floori(r.position.x / 2.0), floori(r.end.x / 2.0) + 1):
+				for j in range(floori(r.position.y / 2.0), floori(r.end.y / 2.0) + 1):
+					var c := Vector2i(i, j)
+					if not grid.has(c):
+						grid[c] = []
+					grid[c].append(r)
+	var total := 0.0
+	for k in CLUTTER:
+		total += float(CLUTTER[k][0])
+	for h in houses:
+		var r := Rect2(float(h.x0), float(h.z0), float(h.w), float(h.d)).grow(-0.35)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = hash("%d_%d" % [roundi(float(h.x0) * 10.0), roundi(float(h.z0) * 10.0)])
+		var dps: Array = []
+		for id in h.get("doors", []):
+			if doors.has(str(id)):
+				dps.append(Vector2(float(doors[str(id)].x), float(doors[str(id)].z)))
+		var placed: Array = []
+		var want := rng.randi_range(2, 4)
+		for t in range(30):
+			if placed.size() >= want:
+				break
+			var pick := rng.randf() * total
+			var kind := ""
+			for k in CLUTTER:
+				pick -= float(CLUTTER[k][0])
+				if pick <= 0.0:
+					kind = k
+					break
+			if kind == "":
+				kind = "box"
+			var rad: float = CLUTTER[kind][1]
+			var p := Vector2(rng.randf_range(r.position.x + rad, r.end.x - rad), rng.randf_range(r.position.y + rad, r.end.y - rad))
+			if _blocked(p, rad, grid, dps, placed):
+				continue
+			placed.append([p, rad])
+			var b := Basis(Vector3.UP, rng.randf() * TAU)
+			if CLUTTER[kind][2] and rng.randf() < 0.5:
+				b = b * Basis(Vector3.RIGHT, PI / 2.0 * (1.0 if rng.randf() < 0.5 else -1.0))  # knocked over
+			var bb: AABB = Transform3D(b, Vector3.ZERO) * (aabbs[kind] as AABB)
+			var g := WT.to_godot(p.x, p.y)
+			g.y = 0.02 - bb.position.y
+			var key := "%s|%d_%d" % [kind, floori(g.x / CELL), floori(g.z / CELL)]
+			if not cells.has(key):
+				cells[key] = []
+			cells[key].append(Transform3D(b, g))
+			stats.clutter += 1
+
+
+func _blocked(p: Vector2, rad: float, grid: Dictionary, dps: Array, placed: Array) -> bool:
+	for dp in dps:
+		if p.distance_to(dp) < 1.4:
+			return true
+	for q in placed:
+		if p.distance_to(q[0]) < rad + float(q[1]) + 0.15:
+			return true
+	var c := Vector2i(floori(p.x / 2.0), floori(p.y / 2.0))
+	for i in range(-1, 2):
+		for j in range(-1, 2):
+			for br in grid.get(c + Vector2i(i, j), []):
+				if (br as Rect2).grow(rad + 0.05).has_point(p):
+					return true
+	return false
