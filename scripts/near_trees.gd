@@ -1,33 +1,115 @@
 extends Node3D
-## Real scanned trees round you (Poly Haven, CC0). The countryside squares draw their
-## trees as simple shapes (a trunk with lumpy crowns or fir cones); within NEAR metres
-## of you those are folded away and a real tree stands in each one's place instead, a
+## Game-ready trees in place of the countryside squares' simple tree shapes.
+## The squares draw their trees as simple shapes (a trunk with lumpy crowns or fir
+## cones); every one of those is folded away and a real tree stands in its place, a
 ## fir where the shape had cones, a broadleaf tree otherwise, as tall as the shape was.
-## Further out the simple shapes stay: real trees everywhere would be far too much for
-## a laptop. A felled tree (trees.gd) stays felled.
+## Within NEAR metres it is the full tree (the scan's own trunk and limbs, and a crown of
+## leaf-cluster cards made in Blender by tools/blender/tree_build.py); further out it is
+## the far version, two crossed pictures of the same tree (8 triangles). A felled tree
+## (trees.gd) stays felled.
 
 const PARTS := ["trunk", "stick", "crown0", "crown1", "crown2", "crown3", "cone0", "cone1", "cone2", "leaf", "needle", "fruit"]
 const OFF := Vector3(2063.0, 0.0, -1163.0)
 var NEAR := 30.0
 const CELL := 2.0
+const DIR := "res://assets/nature/trees/"
 const WT = preload("res://scripts/world_tiles.gd")
-## The scanned fir thinned this far looks like a bare pole: firs keep their simple cones for now.
-const MODELS := {"broad": ["tree_broad", "tree_broad2"], "fir": []}
+const MODELS := {"broad": ["broad_a", "broad_b"], "fir": ["fir_a", "fir_b"]}
+## The scanned broadleaf is a wide park tree: a little narrower suits a country lane.
+const SQUASH := {"broad": 0.8, "fir": 1.0}
 
 var player: Node3D
 var world: Node3D
 var trees_node
-var meshes := {}        # model name -> [ArrayMesh, height, base offset]
-var mmi := {}           # model name -> MultiMeshInstance3D
-var holders := {}       # holder instance id -> Array of trees: {pos, s, h, kind, model, yaw, parts:[[mm, i, Transform3D]]}
-var shown := {}         # "hid:idx" -> true while its real tree stands
+var meshes := {}        # model name -> [ArrayMesh, height, foot y]
+var far_meshes := {}    # model name -> ArrayMesh (two crossed pictures)
+var mmi := {}           # model name -> [wood MultiMeshInstance3D, leaves MultiMeshInstance3D]
+var holders := {}       # holder instance id -> Array of trees
+var shown := {}         # "hid:idx" -> tree, while its full tree stands
 var trunk_at := {}      # "hid:idx" -> the trunk's own transform (trees.gd fells by it)
 var t := 0.0
 var last := Vector3(1e9, 0, 0)
+var high := false
+
+
+func _leafy(m: ArrayMesh, far := false) -> ArrayMesh:
+	for s in range(m.get_surface_count()):
+		var mat := m.surface_get_material(s) as StandardMaterial3D
+		if mat == null:
+			continue
+		mat = mat.duplicate()
+		if mat.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED or mat.albedo_texture and mat.albedo_texture.get_image() and mat.albedo_texture.get_image().detect_alpha() != Image.ALPHA_NONE:
+			mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+			mat.alpha_scissor_threshold = 0.5
+			mat.alpha_antialiasing_mode = BaseMaterial3D.ALPHA_ANTIALIASING_OFF
+			mat.cull_mode = BaseMaterial3D.CULL_BACK   # the cards are two-sided already
+			mat.backlight_enabled = true  # sun through the leaves
+			mat.backlight = Color(0.22, 0.26, 0.12)
+			mat.roughness = 0.85
+			mat.metallic_specular = 0.2
+			if far and mat.albedo_texture:
+				mat.albedo_texture = keep_cover(mat.albedo_texture.get_image())
+		elif m.surface_get_format(s) & Mesh.ARRAY_FORMAT_TEX_UV == 0:
+			# bark rebuilt as one skin in Blender has no UVs: the picture from three sides
+			mat.uv1_triplanar = true
+			mat.uv1_world_triplanar = false
+			mat.uv1_scale = Vector3(0.8, 0.8, 0.8)
+			mat.uv1_triplanar_sharpness = 2.0
+		m.surface_set_material(s, mat)
+	return m
+
+
+## Cut-out leaves thin away to nothing at a distance: each smaller copy of the picture
+## (mipmap) averages leaf and gap, and less and less of it passes the cut. Here every
+## smaller copy gets its alpha raised until as much of it is leaf as in the full-size
+## picture, so a tree 150 m away is as full as one beside you.
+static func keep_cover(src: Image) -> ImageTexture:
+	var img := src.duplicate() as Image
+	if img.is_compressed():
+		img.decompress()
+	img.clear_mipmaps()
+	img.convert(Image.FORMAT_RGBA8)
+	var base_cov := _cover(img, 1.0)
+	var data := img.get_data()
+	var w := img.get_width()
+	var h := img.get_height()
+	var lv := img
+	while w > 1 or h > 1:
+		w = maxi(1, w / 2)
+		h = maxi(1, h / 2)
+		lv = lv.duplicate() as Image
+		lv.resize(w, h, Image.INTERPOLATE_BILINEAR)
+		var lo := 1.0
+		var hi := 8.0
+		for i in range(10):  # the alpha scale that gives the same leaf share
+			var mid := (lo + hi) * 0.5
+			if _cover(lv, mid) < base_cov:
+				lo = mid
+			else:
+				hi = mid
+		var b := lv.get_data()
+		for i in range(3, b.size(), 4):
+			b[i] = mini(255, int(b[i] * hi))
+		data.append_array(b)
+	var out := Image.create_from_data(img.get_width(), img.get_height(), true, Image.FORMAT_RGBA8, data)
+	return ImageTexture.create_from_image(out)
+
+
+static func _cover(img: Image, k: float) -> float:
+	var b := img.get_data()
+	var n := 0
+	var step := maxi(4, (b.size() / 4 / 4096) * 4)  # a sample of the pixels is enough
+	var c := 0
+	for i in range(3, b.size(), step):
+		c += 1
+		if b[i] * k >= 128.0:
+			n += 1
+	return float(n) / maxf(1.0, float(c))
 
 
 func setup(p) -> void:
 	player = p
+	high = "--high" in OS.get_cmdline_user_args()
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--near="):
 			NEAR = float(a.substr(7))
@@ -35,22 +117,19 @@ func setup(p) -> void:
 	trees_node = get_tree().get_first_node_in_group("trees")
 	for kind in MODELS:
 		for name in MODELS[kind]:
-			var m: ArrayMesh = WT.real_mesh_at("res://assets/nature/", name)
-			if m == null:
+			var m: ArrayMesh = WT.real_mesh_at(DIR, name)
+			var f: ArrayMesh = WT.real_mesh_at(DIR, name + "_far")
+			if m == null or f == null:
+				push_warning("near_trees: missing " + name)
 				continue
-			for s in range(m.get_surface_count()):
-				var mat := m.surface_get_material(s) as StandardMaterial3D
-				if mat and mat.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
-					mat = mat.duplicate()
-					mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
-					mat.alpha_scissor_threshold = 0.5
-					mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-					mat.backlight_enabled = true  # sun through the leaves
-					mat.backlight = Color(0.25, 0.3, 0.15)
-					m.surface_set_material(s, mat)
+			_leafy(m)
+			_leafy(f, true)
 			var a := m.get_aabb()
-			meshes[name] = [m, a.size.y, a.position.y, Vector2(a.get_center().x, a.get_center().z)]
-			# the wood casts shadows; the leaves only when --high (a laptop cannot afford it)
+			meshes[name] = [m, a.end.y, a.position.y]
+			far_meshes[name] = f
+			# The wood casts its own shadow. The crown's shadow comes from the far version's
+			# two crossed pictures (8 triangles, shadow only): a full crown of cards in the
+			# sun's shadow pass cost the laptop more than the trees themselves (--high: real).
 			var wood := ArrayMesh.new()
 			var leaf := ArrayMesh.new()
 			for sidx in range(m.get_surface_count()):
@@ -59,14 +138,18 @@ func setup(p) -> void:
 				dst.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, m.surface_get_arrays(sidx))
 				dst.surface_set_material(dst.get_surface_count() - 1, mat)
 			var insts: Array = []
-			for part in [[wood, true], [leaf, "--high" in OS.get_cmdline_user_args()]]:
+			var parts := [[wood, GeometryInstance3D.SHADOW_CASTING_SETTING_ON],
+				[leaf, GeometryInstance3D.SHADOW_CASTING_SETTING_ON if high else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF]]
+			if not high:
+				parts.append([f, GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY])
+			for part in parts:
 				var mm := MultiMesh.new()
 				mm.transform_format = MultiMesh.TRANSFORM_3D
 				mm.mesh = part[0]
 				var inst := MultiMeshInstance3D.new()
 				inst.name = name
 				inst.multimesh = mm
-				inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if part[1] else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				inst.cast_shadow = part[1]
 				add_child(inst)
 				insts.append(inst)
 			mmi[name] = insts
@@ -81,7 +164,7 @@ func _process(dt: float) -> void:
 		return
 	t -= dt
 	var g: Vector3 = player.global_position - OFF
-	if t > 0.0 and g.distance_to(last) < 4.0:
+	if t > 0.0 and g.distance_to(last) < 3.0:
 		return
 	t = 0.5
 	last = g
@@ -96,8 +179,16 @@ func _mm(h: Node, kind: String) -> MultiMesh:
 	return null
 
 
+func _xf(tr: Dictionary) -> Transform3D:
+	var info: Array = meshes[tr.model]
+	var k: float = tr.h / float(info[1])
+	var sq: float = SQUASH[tr.kind] * tr.wide
+	var b := Basis(Vector3.UP, tr.yaw).scaled(Vector3(k * sq, k, k * sq))
+	return Transform3D(b, OFF + tr.pos - Vector3(0, float(info[2]) * k, 0))
+
+
 ## Every tree in a square, once: its parts (found by distance to its trunk), its kind
-## and height.
+## and height. The simple shapes are folded away, and the square gets the far trees.
 func _index(h: Node) -> Array:
 	var out: Array = []
 	var tr := _mm(h, "trunk")
@@ -119,7 +210,11 @@ func _index(h: Node) -> Array:
 		var x := tr.get_instance_transform(i)
 		var s := x.basis.y.length()
 		if s < 0.01:
-			continue
+			var o = trunk_at.get("%d:%d" % [h.get_instance_id(), i])
+			if o == null:
+				continue  # felled before we came
+			x = o
+			s = x.basis.y.length()
 		var p := Vector2(x.origin.x, x.origin.z)
 		var k0 := Vector2i(floori(p.x / CELL), floori(p.y / CELL))
 		var parts: Array = []
@@ -137,11 +232,41 @@ func _index(h: Node) -> Array:
 							fir = true
 						hgt = maxf(hgt, o.origin.y - x.origin.y + float(e[4]) * o.basis.y.length())
 		var hsh := int(absf(p.x * 73.1 + p.y * 19.7))
-		var names: Array = MODELS["fir" if fir else "broad"].filter(func(n): return meshes.has(n))
+		var kind := "fir" if fir else "broad"
+		var names: Array = MODELS[kind].filter(func(n): return meshes.has(n))
 		if names.is_empty():
 			continue
 		trunk_at["%d:%d" % [h.get_instance_id(), i]] = x
-		out.append({"pos": x.origin, "h": maxf(hgt, 3.0), "model": names[hsh % names.size()], "yaw": float(hsh % 628) / 100.0, "parts": parts, "key": "%d:%d" % [h.get_instance_id(), i]})
+		for e in parts:
+			var z: Transform3D = e[2]
+			z.basis = Basis().scaled(Vector3.ZERO)
+			(e[0] as MultiMesh).set_instance_transform(e[1], z)
+		out.append({"pos": x.origin, "h": _height(hgt, fir, hsh), "kind": kind, "model": names[hsh % names.size()],
+			"yaw": float(hsh % 628) / 100.0, "wide": 0.9 + float(hsh % 23) / 100.0, "key": "%d:%d" % [h.get_instance_id(), i], "near": false})
+	# the far trees of this square, one MultiMesh per model, freed with the square
+	var per := {}
+	for tre in out:
+		if not per.has(tre.model):
+			per[tre.model] = []
+		per[tre.model].append(tre)
+	var fars := Node3D.new()
+	fars.name = "FarTrees"
+	h.add_child(fars)
+	for name in per:
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = far_meshes[name]
+		mm.instance_count = per[name].size()
+		for j in range(per[name].size()):
+			var tre: Dictionary = per[name][j]
+			tre.far = mm
+			tre.fi = j
+			mm.set_instance_transform(j, _xf(tre))
+		var inst := MultiMeshInstance3D.new()
+		inst.name = name
+		inst.multimesh = mm
+		inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if high else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		fars.add_child(inst)
 	return out
 
 
@@ -154,8 +279,12 @@ func _felled(p: Vector3) -> bool:
 	return false
 
 
+const ZERO := Transform3D(Basis(Vector3.ZERO, Vector3.ZERO, Vector3.ZERO), Vector3.ZERO)
+
 func _update(p: Vector2) -> void:
 	var live := {}
+	var changed := false
+	var nfell: int = trees_node.felled.size() if trees_node else 0
 	for h in world.get_children():
 		if not h.name.begins_with("T") or h.get_child_count() == 0:
 			continue
@@ -164,22 +293,22 @@ func _update(p: Vector2) -> void:
 			holders[id] = _index(h)
 		for tr in holders[id]:
 			var d := Vector2(tr.pos.x - p.x, tr.pos.z - p.y).length()
-			var near := d < NEAR and not _felled(tr.pos)
+			var gone: bool = nfell > 0 and d < 200.0 and _felled(tr.pos)
+			var near: bool = d < NEAR and not gone
 			if near:
 				live[tr.key] = tr
-				if not shown.has(tr.key):
-					for e in tr.parts:
-						var x: Transform3D = e[2]
-						x.basis = Basis().scaled(Vector3.ZERO)
-						(e[0] as MultiMesh).set_instance_transform(e[1], x)
-			elif shown.has(tr.key):
-				if not _felled(tr.pos):
-					for e in tr.parts:
-						(e[0] as MultiMesh).set_instance_transform(e[1], e[2])
+			var state := 2 if gone else (1 if near else 0)
+			if tr.get("state", -1) != state:
+				tr.state = state
+				changed = true
+				if tr.has("far"):
+					(tr.far as MultiMesh).set_instance_transform(tr.fi, ZERO if state > 0 else _xf(tr))
 	# squares unloaded: forget them
 	for id in holders.keys():
 		if not is_instance_id_valid(id):
 			holders.erase(id)
+	if not changed and live.size() == shown.size():
+		return
 	shown = live
 	var per := {}
 	for k in live:
@@ -189,17 +318,11 @@ func _update(p: Vector2) -> void:
 		per[tr.model].append(tr)
 	for name in mmi:
 		var list: Array = per.get(name, [])
-		var info: Array = meshes[name]
 		for inst in mmi[name]:
 			var mm: MultiMesh = inst.multimesh
 			mm.instance_count = list.size()
 			for i in range(list.size()):
-				var tr: Dictionary = list[i]
-				var k: float = tr.h / float(info[1])
-				var b := Basis(Vector3.UP, tr.yaw).scaled(Vector3.ONE * k)
-				var c: Vector2 = info[3]
-				var o: Vector3 = OFF + tr.pos - b * Vector3(c.x, info[2], c.y)
-				mm.set_instance_transform(i, Transform3D(b, o))
+				mm.set_instance_transform(i, _xf(list[i]))
 
 
 ## The trunk list trees.gd uses (for felling) sees the folded trees too.
@@ -219,6 +342,14 @@ func _test() -> void:
 		n += mmi[name][0].multimesh.instance_count
 		print("NEARTREES %s: %d standing" % [name, mmi[name][0].multimesh.instance_count])
 	print("NEARTREES real trees round you: ", n)
+	var nf := 0
+	var nh := 0
+	for id in holders:
+		nh += 1
+		for tr in holders[id]:
+			if tr.get("state", 0) == 0:
+				nf += 1
+	print("NEARTREES squares %d, far trees %d" % [nh, nf])
 	var t0 := Time.get_ticks_msec()
 	for i in range(60):
 		await get_tree().process_frame
@@ -284,3 +415,13 @@ func forest_cost() -> void:
 func _gpu(vp: RID) -> String:
 	await _fps()
 	return "%.1f ms" % RenderingServer.viewport_get_measured_render_time_gpu(vp)
+
+
+## The browser game's trees were small shapes (often 4-6 m). Real ones are taller, and
+## a broadleaf crown has to start above your head: broadleaf trees 8-13 m, firs 10-17 m,
+## taller shapes stay taller.
+static func _height(shape_h: float, fir: bool, hsh: int) -> float:
+	var vary := float(hsh % 41) / 40.0
+	if fir:
+		return maxf(shape_h * 1.3, 10.0 + vary * 7.0)
+	return maxf(shape_h * 1.3, 8.0 + vary * 5.0)
