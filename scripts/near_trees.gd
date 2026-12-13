@@ -30,6 +30,7 @@ var trunk_at := {}      # "hid:idx" -> the trunk's own transform (trees.gd fells
 var t := 0.0
 var last := Vector3(1e9, 0, 0)
 var high := false
+var town_by := {}       # "i_j" -> [[x, z, s, kind], ...]: the towns' trees (export_out/town_trees.json)
 
 
 func _leafy(m: ArrayMesh, far := false) -> ArrayMesh:
@@ -153,6 +154,20 @@ func setup(p) -> void:
 				add_child(inst)
 				insts.append(inst)
 			mmi[name] = insts
+	# The towns' and the City's trees: their old shapes are cut out of the baked squares
+	# (tools/cut_trees.gd); here they get the same new trees. Dead and burnt ones stay as they were.
+	var tp := WT.DIR + "town_trees.json"
+	if FileAccess.file_exists(tp):
+		var tl = JSON.parse_string(FileAccess.get_file_as_string(tp))
+		if tl is Array:
+			for e in tl:
+				if str(e[4]) == "dead" or str(e[4]) == "burnt":
+					continue
+				var c := WT.tile_of(float(e[1]), float(e[2]))
+				var key := "%d_%d" % [c.x, c.y]
+				if not town_by.has(key):
+					town_by[key] = []
+				town_by[key].append([float(e[1]), float(e[2]), float(e[3]), str(e[4])])
 	if "--forestcost" in OS.get_cmdline_user_args():
 		forest_cost()
 	if "--neartrees" in OS.get_cmdline_user_args():
@@ -191,9 +206,10 @@ func _xf(tr: Dictionary) -> Transform3D:
 ## and height. The simple shapes are folded away, and the square gets the far trees.
 func _index(h: Node) -> Array:
 	var out: Array = []
+	_town(h, out)
 	var tr := _mm(h, "trunk")
 	if tr == null:
-		return out
+		return _fars(h, out)
 	var grid := {}
 	for kind in PARTS:
 		var mm := _mm(h, kind)
@@ -243,6 +259,46 @@ func _index(h: Node) -> Array:
 			(e[0] as MultiMesh).set_instance_transform(e[1], z)
 		out.append({"pos": x.origin, "h": _height(hgt, fir, hsh), "kind": kind, "model": names[hsh % names.size()],
 			"yaw": float(hsh % 628) / 100.0, "wide": 0.9 + float(hsh % 23) / 100.0, "key": "%d:%d" % [h.get_instance_id(), i], "near": false})
+	return _fars(h, out)
+
+
+## The towns' trees in this square, and their old leaf cards (the town's repeated
+## things, MultiMeshes named k<N>) folded away.
+func _town(h: Node, out: Array) -> void:
+	var list: Array = town_by.get(str(h.name).substr(1), [])
+	if list.is_empty():
+		return
+	for e in list:
+		var s: float = e[2]
+		var fir: bool = e[3] == "pine" or e[3] == "spruce"
+		var shape_h: float = (7.5 if e[3] == "spruce" else 5.5) * s if fir else (5.5 if e[3] == "birch" else 4.6) * s
+		var hsh := int(absf(e[0] * 73.1 + e[1] * 19.7))
+		var kind := "fir" if fir else "broad"
+		var names: Array = MODELS[kind].filter(func(n): return meshes.has(n))
+		if names.is_empty():
+			continue
+		out.append({"pos": Vector3(e[0], 0.0, e[1]), "h": maxf(shape_h * 1.35, 6.0 + float(hsh % 7) * 0.5), "kind": kind,
+			"model": names[hsh % names.size()], "yaw": float(hsh % 628) / 100.0, "wide": 0.85 + float(hsh % 23) / 100.0,
+			"key": "town:%.1f:%.1f" % [e[0], e[1]], "near": false})
+	for root in h.get_children():
+		for mi in root.get_children():
+			if not (mi is MultiMeshInstance3D and str(mi.name).begins_with("k")):
+				continue
+			var mm := (mi as MultiMeshInstance3D).multimesh
+			if mm.mesh == null or mm.mesh.get_aabb().size.length() > 3.0:
+				continue
+			for i in range(mm.instance_count):
+				var x := mm.get_instance_transform(i)
+				if x.origin.y < 1.0:
+					continue
+				for e in list:
+					var r: float = (1.7 if e[3] == "pine" or e[3] == "spruce" else 3.4) * float(e[2])
+					if Vector2(x.origin.x - e[0], x.origin.z - e[1]).length() < r and x.origin.y < 10.0 * float(e[2]):
+						mm.set_instance_transform(i, ZERO)
+						break
+
+
+func _fars(h: Node, out: Array) -> Array:
 	# the far trees of this square, one MultiMesh per model, freed with the square
 	var per := {}
 	for tre in out:
