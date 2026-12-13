@@ -91,8 +91,24 @@ func _button(v: Control, t: String, f: Callable) -> Button:
 
 # ---------- signing in ----------
 
+func _graphics_row(v: Control) -> void:
+	var row := HBoxContainer.new()
+	v.add_child(row)
+	var title := Label.new()
+	title.text = "Graphics"
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(title)
+	var pick := OptionButton.new()
+	for label in ["Performance  ·  60%", "Balanced  ·  75%", "Quality  ·  100%"]:
+		pick.add_item(label)
+	pick.select(get_parent().graphics)
+	pick.item_selected.connect(get_parent().choose_graphics)
+	row.add_child(pick)
+
+
 func _login_screen() -> void:
 	var v := _panel(440)
+	_graphics_row(v)
 	_label(v, "DEAD CITY", 34)
 	_label(v, "Sign in with your Dead City account, or play offline.")
 	var em := LineEdit.new()
@@ -239,6 +255,7 @@ func _profile_file() -> String:
 ## You have a survivor: carry on, or change the look.
 func _ready_screen(from_account: bool) -> void:
 	var v := _panel(440)
+	_graphics_row(v)
 	_label(v, "Welcome back, %s" % look.name, 26)
 	_label(v, ("Signed in as %s. Your name and look come from your account." % email) if from_account else "Playing offline: your survivor is kept on this computer.", 14)
 	_button(v, "Play", _pick_region)

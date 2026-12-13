@@ -1,0 +1,33 @@
+Godot Engine v4.7.1.stable.official.a13da4feb - https://godotengine.org
+Vulkan 1.4.323 - Forward+ - Using Device #0: Intel - Intel(R) UHD Graphics
+
+City browser game's City in 0 ms, 0 buildings
+WARNING: environment_set_ssr_roughness_quality has been deprecated and no longer does anything.
+   at: environment_set_ssr_roughness_quality (servers/rendering/renderer_rd/forward_clustered/render_forward_clustered.cpp:4010)
+   GDScript backtrace (most recent call first):
+       [0] _environment (res://scripts/main.gd:336)
+       [1] _ready (res://scripts/main.gd:40)
+       [2] _route (res://tools/laptop_route.gd:14)
+Bottles: 64661
+Buildings with stairs: 208
+Fire doors: 31
+Cars, boats and bikes: 1096
+Places to search: 0 in the City, 34999 in the rest of the world
+Walk grid 808x808 round (-120, 0) in 8 ms
+Zombies: 300
+Plots ready to farm: 58
+Animals: 80 barns, land grid 430.0x281.0
+Doors: 13668 street doors, 4767 houses
+Map: 5160x3366
+Windows: 21906
+City homes dressed: 309 homes, 159 porches, 868 things left lying inside
+Water: 1320 boxes
+Walk grid 808x808 round (-120, 0) in 74 ms
+START (-120.0, -0.039978, 0.0) tiles ["22_36", "23_36", "23_35", "24_36", "23_37", "22_35"] draws 652.0
+Walk grid 808x808 round (-113, 0) in 113 ms
+Walk grid 808x808 round (-87, 0) in 56 ms
+Walk grid 808x808 round (-64, 0) in 56 ms
+RUN 0 fps 9.95 median 89.06 p95 160.06 p99 522.67 slow 99.00% changed tiles true end (-49.63662, -0.039978, 0.0)
+Walk grid 808x808 round (-118, 0) in 85 ms
+RUN 1 fps 5.33 median 131.22 p95 412.17 p99 2299.98 slow 98.15% changed tiles false end (-49.13512, -0.039978, 0.0)
+RUN 2 fps 4.13 median 237.37 p95 454.41 p99 622.33 slow 97.62% changed tiles true end (-48.79585, -0.039978, 0.0)

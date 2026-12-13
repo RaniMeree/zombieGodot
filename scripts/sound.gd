@@ -27,6 +27,11 @@ var saw: AudioStreamPlayer
 var saw_target := 0.0
 var voices := {"fast": [], "slow": [], "raw": []}
 var playing_voices := 0
+var wind_player: AudioStreamPlayer
+var wind_clock: Node
+var wind_listener: Node
+var wind_phase := 0.0
+var wind_gain := 0.0
 
 
 func _ready() -> void:
@@ -93,6 +98,11 @@ func _make_all() -> void:
 	motor.loop_mode = AudioStreamWAV.LOOP_FORWARD
 	motor.loop_end = int(SR * 1.0)
 	made["motor"] = [motor]
+	# One mono wind loop, rendered on the same worker as the other effects.
+	var wind := _wav(_wind_loop())
+	wind.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	wind.loop_end = SR * 3
+	made["wind"] = [wind]
 	call_deferred("_done", made)
 
 
@@ -103,6 +113,12 @@ func _done(made: Dictionary) -> void:
 	saw.stream = bank.motor[0]
 	saw.volume_db = -80.0
 	add_child(saw)
+	wind_clock = get_tree().get_first_node_in_group("clock")
+	wind_listener = get_tree().get_first_node_in_group("player")
+	wind_player = AudioStreamPlayer.new()
+	wind_player.stream = bank.wind[0]
+	wind_player.volume_db = -80.0
+	add_child(wind_player)
 	if thread.is_started():
 		thread.wait_to_finish()
 
@@ -193,11 +209,45 @@ func saw_run(on: bool, cut := false) -> void:
 func _process(dt: float) -> void:
 	if saw == null:
 		return
+	_tick_wind(dt)
 	var cur := db_to_linear(saw.volume_db)
 	cur = move_toward(cur, saw_target * 4.0, dt * 3.0)
 	saw.volume_db = linear_to_db(maxf(cur, 0.0001))
 	if cur <= 0.001 and saw.playing and saw_target == 0.0:
 		saw.stop()
+
+
+func _tick_wind(dt: float) -> void:
+	var target := 0.0
+	if is_instance_valid(wind_clock) and wind_clock.wx().has("wind"):
+		wind_phase += dt
+		var gust := 0.5 + 0.3 * sin(wind_phase * 0.81) + 0.2 * sin(wind_phase * 1.37)
+		target = 0.12 + 0.18 * gust
+		if is_instance_valid(wind_listener) and wind_listener.surv.under_roof:
+			target *= 0.25
+		wind_player.pitch_scale = 0.88 + gust * 0.22
+		if not wind_player.playing:
+			wind_player.play()
+	elif not wind_player.playing:
+		return
+	wind_gain = move_toward(wind_gain, target, dt * 0.22)
+	wind_player.volume_db = linear_to_db(maxf(wind_gain, 0.0001))
+	if wind_gain == 0.0:
+		wind_player.stop()
+
+
+## Smooth independent noise twice and taper the join to avoid a loop click.
+func _wind_loop() -> PackedFloat32Array:
+	var b := _buf(3.0)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7139
+	var fast := 0.0
+	var slow := 0.0
+	for i in range(b.size()):
+		fast += (rng.randf_range(-1.0, 1.0) - fast) * 0.18
+		slow += (fast - slow) * 0.09
+		b[i] = slow * minf(1.0, mini(i, b.size() - 1 - i) / 128.0)
+	return b
 
 
 # ---------- the synthesiser ----------

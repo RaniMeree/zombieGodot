@@ -1,0 +1,40 @@
+Godot Engine v4.7.1.stable.official.a13da4feb - https://godotengine.org
+Vulkan 1.4.323 - Forward+ - Using Device #0: Intel - Intel(R) UHD Graphics
+
+City browser game's City in 0 ms, 0 buildings
+Video preset 0 scale 0.60000002384186
+Bottles: 64661
+Buildings with stairs: 208
+Fire doors: 31
+Cars, boats and bikes: 1096
+Places to search: 0 in the City, 34999 in the rest of the world
+Walk grid 808x808 round (-120, 0) in 10 ms
+Zombies: 300
+Plots ready to farm: 58
+Animals: 80 barns, land grid 430.0x281.0
+Doors: 13668 street doors, 4767 houses
+Map: 5160x3366
+Windows: 21906
+City homes dressed: 309 homes, 159 porches, 868 things left lying inside
+Water: 1320 boxes
+Walk grid 808x808 round (-120, 0) in 102 ms
+START (-120.0, -0.039978, 0.0) tiles ["22_36", "23_35", "23_36", "24_36", "23_37", "22_35", "24_35", "24_37", "22_37"] draws 587.0
+Walk grid 808x808 round (-51, 0) in 57 ms
+triangles 3400601.0 GPU ms 37.3330001831055 CPU render ms 2.4300000667572 physics ms 6.503 draws 557.0
+RUN 0 fps 20.19 median 43.23 p95 80.20 p99 142.45 slow 93.10% changed tiles true end (-49.60238, -0.039978, 0.0)
+Walk grid 808x808 round (-106, 0) in 83 ms
+triangles 2154352.0 GPU ms 23.681999206543 CPU render ms 2.90799999237061 physics ms 45.508 draws 399.0
+RUN 1 fps 11.24 median 69.22 p95 153.89 p99 210.28 slow 99.12% changed tiles true end (-49.00457, -0.039978, 0.0)
+triangles 2154280.0 GPU ms 26.4260005950928 CPU render ms 2.14100003242493 physics ms 39.178 draws 396.0
+RUN 2 fps 6.47 median 134.46 p95 267.60 p99 1028.20 slow 100.00% changed tiles true end (-49.66658, -0.039978, 0.0)
+Walk grid 808x808 round (-49, 0) in 33 ms
+ROUTE DONE
+ERROR: 831 RID allocations of type 'N10RendererRD11MeshStorage4MeshE' were leaked at exit.
+WARNING: 831 RIDs of type "IndexArray" were leaked.
+   at: _free_rids (servers/rendering/rendering_device.cpp:8686)
+WARNING: 831 RIDs of type "IndexBuffer" were leaked.
+   at: _free_rids (servers/rendering/rendering_device.cpp:8686)
+WARNING: 1662 RIDs of type "VertexBuffer" were leaked.
+   at: _free_rids (servers/rendering/rendering_device.cpp:8686)
+WARNING: 891 ObjectDB instances were leaked at exit (run with `--verbose` for details).
+   at: cleanup (core/object/object.cpp:2536)

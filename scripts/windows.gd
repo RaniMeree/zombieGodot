@@ -24,6 +24,7 @@ var glass_mat: StandardMaterial3D
 var plank_mat: StandardMaterial3D
 var shard_mat: StandardMaterial3D
 var t_show := 0.0
+var view := preload("res://scripts/opening_view.gd").new()
 
 
 func setup(p) -> void:
@@ -176,6 +177,7 @@ func _build(w: Dictionary) -> void:
 	root.rotation.y = w.yaw
 	add_child(root)
 	w.node = root
+	view.active[w.id] = w
 	w.bnodes = []
 	if not w.broken:
 		var g := MeshInstance3D.new()
@@ -233,13 +235,7 @@ func _process(dt: float) -> void:
 	t_show -= dt
 	if t_show <= 0.0:
 		t_show = 0.5
-		for w in list:
-			var near: bool = absf(w.pos.x - at.x) < SHOW and absf(w.pos.z - at.z) < SHOW
-			if near and w.node == null:
-				_build(w)
-			elif not near and w.node != null and (absf(w.pos.x - at.x) > SHOW + 15.0 or absf(w.pos.z - at.z) > SHOW + 15.0):
-				w.node.queue_free()
-				w.node = null
+		view.update(at,grid,GRID,SHOW,_build)
 	if not act.is_empty():
 		if player.global_position.distance_to(act.at) > 0.6 or not player.alive:
 			act = {}

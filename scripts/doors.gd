@@ -29,6 +29,7 @@ var changed := {}  # id -> true: saved
 var act := {}  # a timed action: {t, text, at, done}
 var plank_mat: StandardMaterial3D
 var t_show := 0.0
+var view := preload("res://scripts/opening_view.gd").new()
 var houses: Array = []  # every house record from the export (label, x0, z0, w, d, doors, edge): quest.gd finds the story's buildings here
 var quest = null  # quest.gd: story locks on some buildings' doors
 
@@ -208,6 +209,7 @@ func _build(d: Dictionary) -> void:
 	root.rotation.y = d.yaw
 	add_child(root)
 	d.node = root
+	view.active[d.id] = d
 	var piv := Node3D.new()
 	root.add_child(piv)
 	d.piv = piv
@@ -280,14 +282,8 @@ func _process(dt: float) -> void:
 	t_show -= dt
 	if t_show <= 0.0:
 		t_show = 0.5
-		for d in list:
-			var near: bool = absf(d.pos.x - at.x) < SHOW and absf(d.pos.z - at.z) < SHOW
-			if near and d.node == null:
-				_build(d)
-			elif not near and d.node != null and (absf(d.pos.x - at.x) > SHOW + 15.0 or absf(d.pos.z - at.z) > SHOW + 15.0):
-				d.node.queue_free()
-				d.node = null
-	for d in list:
+		view.update(at,grid,GRID,SHOW,_build)
+	for d in view.active.values():
 		if d.node == null or d.broken:
 			continue
 		var target: float = d.oa if d.open else 0.0

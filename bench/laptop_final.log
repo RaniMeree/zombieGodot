@@ -1,0 +1,12 @@
+
+Video preset 0 scale 0.60000002384186
+START (-120.0, -0.039978, 0.0) tiles ["23_35", "23_36", "22_36", "24_36", "23_37", "22_35", "22_37", "24_37", "24_35"] draws 608.0
+triangles 768197.0 GPU ms 18.0540008544922 CPU render ms 3.34800004959106 physics ms 6.863 draws 614.0
+RUN 0 fps 26.38 median 33.08 p95 65.66 p99 99.11 slow 50.94% changed tiles true end (-49.67783, -0.039978, 0.0)
+triangles 783885.0 GPU ms 29.2819995880127 CPU render ms 3.13499999046326 physics ms 10.647 draws 617.0
+RUN 1 fps 28.00 median 32.42 p95 61.40 p99 97.35 slow 46.26% changed tiles true end (-49.74773, -0.039978, 0.0)
+triangles 807892.0 GPU ms 15.710000038147 CPU render ms 1.72800004482269 physics ms 17.731 draws 621.0
+RUN 2 fps 27.76 median 33.77 p95 57.77 p99 74.46 slow 54.32% changed tiles true end (-49.90359, -0.039978, 0.0)
+ROUTE DONE
+WARNING: 24 ObjectDB instances were leaked at exit (run with `--verbose` for details).
+

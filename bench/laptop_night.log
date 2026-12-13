@@ -1,0 +1,32 @@
+Godot Engine v4.7.1.stable.official.a13da4feb - https://godotengine.org
+Vulkan 1.4.323 - Forward+ - Using Device #0: Intel - Intel(R) UHD Graphics
+
+City browser game's City in 9 ms, 0 buildings
+Video preset 0 scale 0.60000002384186
+Bottles: 64661
+Buildings with stairs: 208
+Fire doors: 31
+Cars, boats and bikes: 1096
+Places to search: 0 in the City, 34999 in the rest of the world
+Walk grid 808x808 round (-120, 0) in 7 ms
+Zombies: 308
+Plots ready to farm: 58
+Animals: 80 barns, land grid 430.0x281.0
+Doors: 13668 street doors, 4767 houses
+Map: 5160x3366
+Windows: 21906
+City homes dressed: 309 homes, 159 porches, 912 things left lying inside
+Water: 1320 boxes
+Walk grid 808x808 round (-120, 0) in 52 ms
+WEATHER clear time 22:30 viewport (1920, 1009) args ["--skipmenu", "--offline", "--wx=clear", "--time=22", "--lighting"]
+START (-120.0, -0.039978, 0.0) tiles ["23_35", "23_36", "22_36", "24_36", "23_37", "22_35", "24_37", "24_35", "22_37"] draws 715.0
+Walk grid 808x808 round (-76, 0) in 60 ms
+triangles 741405.0 GPU ms 22.6909999847412 CPU render ms 3.51099991798401 physics ms 4.48 draws 645.0
+RUN 0 fps 29.94 median 31.52 p95 47.57 p99 60.21 slow 40.86% changed tiles true end (-49.62449, -0.039978, 0.0)
+triangles 817608.0 GPU ms 17.7199993133545 CPU render ms 2.08899998664856 physics ms 4.253 draws 680.0
+RUN 1 fps 35.25 median 27.53 p95 38.17 p99 44.71 slow 16.15% changed tiles true end (-49.8933, -0.039978, 0.0)
+triangles 910900.0 GPU ms 18.3589992523193 CPU render ms 2.04200005531311 physics ms 3.108 draws 701.0
+RUN 2 fps 33.21 median 28.78 p95 44.12 p99 53.14 slow 26.73% changed tiles true end (-49.80735, -0.039978, 0.0)
+ROUTE DONE
+WARNING: 24 ObjectDB instances were leaked at exit (run with `--verbose` for details).
+   at: cleanup (core/object/object.cpp:2536)

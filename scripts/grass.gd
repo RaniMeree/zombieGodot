@@ -11,6 +11,9 @@ const CELL := 2.0
 var RANGE := 24.0
 const WT = preload("res://scripts/world_tiles.gd")
 
+var breeze: ShaderMaterial
+var weather: Node
+var wind_strength := -1.0
 var player: Node3D
 var map: Image
 var ppm := 0.6
@@ -21,6 +24,8 @@ var last := Vector3(1e9, 0, 0)
 
 func setup(p: Node3D) -> void:
 	player = p
+	weather = get_tree().get_first_node_in_group("clock")
+	RANGE = [15.0,24.0,30.0][int(get_tree().root.get_meta("graphics",1))]
 	var d := WT.DIR
 	if not FileAccess.file_exists(d + "map.json") or not FileAccess.file_exists(d + "map.png"):
 		push_warning("grass: no map.png, no grass")
@@ -59,17 +64,6 @@ func _patch() -> ArrayMesh:
 	var img := Image.load_from_file(ProjectSettings.globalize_path("res://assets/nature/grass_strip.png"))
 	img.generate_mipmaps()
 	var tex := ImageTexture.create_from_image(img)
-	var mat := StandardMaterial3D.new()
-	mat.albedo_texture = tex
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
-	mat.alpha_scissor_threshold = 0.5
-	mat.cull_mode = BaseMaterial3D.CULL_BACK
-	mat.vertex_color_use_as_albedo = true
-	mat.albedo_color = Color(0.62, 0.66, 0.5)   # the picture is sunlit already; the sun lights it again
-	mat.roughness = 0.95
-	mat.metallic_specular = 0.15
-	mat.backlight_enabled = true
-	mat.backlight = Color(0.2, 0.25, 0.1)
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var rng := RandomNumberGenerator.new()
@@ -93,13 +87,21 @@ func _patch() -> ArrayMesh:
 				st.set_color(Color(shade[k], shade[k], shade[k]))
 				st.set_uv(uv[k])
 				st.add_vertex(q[k])
-	st.set_material(mat)
+	breeze = ShaderMaterial.new()
+	breeze.shader = preload("res://shaders/grass_wind.gdshader")
+	breeze.set_shader_parameter("strip",tex)
+	st.set_material(breeze)
 	return st.commit()
 
 
 func _process(_dt: float) -> void:
 	if map == null or player == null:
 		return
+	if weather and breeze:
+		var strength := 0.36 if weather.wx().has("wind") else 0.09
+		if wind_strength != strength:
+			wind_strength = strength
+			breeze.set_shader_parameter("strength",strength)
 	var g: Vector3 = player.global_position
 	if g.distance_to(last) < 2.5:
 		return

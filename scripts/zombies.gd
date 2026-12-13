@@ -49,6 +49,7 @@ var drift_t := 0.0
 var stage_t := 2.0
 var nav_t := 0.0
 var noise_seen := -100.0
+var step_seen := 0
 var next_id := 1
 var held = null  # the grab: {"z", "got", "need", "bite_t", "fresh", "bites", "down", "hit"}
 var made_this_frame := 0
@@ -71,6 +72,7 @@ func setup(city: Node, p) -> void:
 	if "--covertest" in OS.get_cmdline_user_args():
 		get_tree().create_timer(25.0).timeout.connect(_cover_test)
 	player = p
+	step_seen = player.step_serial
 	city_node = city
 	world_node = get_parent().get_node_or_null("World")
 	nav = preload("res://scripts/nav.gd").new()
@@ -867,7 +869,17 @@ func _process(dt: float) -> void:
 	for b in bodies:
 		_body_shown(b, px, pz)
 
-	var sense := (16.0 if night else 11.0) * (0.45 if player.sneaking else 1.0)
+	var base_range := 16.0 if night else 11.0
+	var sense := base_range * (0.45 if player.sneaking else 1.0)  # crawler proximity
+	# Consume the step once for the whole group. Silence never refreshes walker memory.
+	var network := get_tree().get_first_node_in_group("net")
+	var connected: bool = network != null and network.online()
+	var step_range := sense if connected else 0.0
+	if not connected and player.step_serial != step_seen:
+		step_seen = player.step_serial
+		step_range = base_range * player.step_radius_mul
+		if player.surv.clock != null and player.surv.clock.kind == "storm" and not player.surv.under_roof:
+			step_range *= 0.75
 	var chase := 3.0 if night else 1.4
 	var target: bool = player.alive
 	var lit: bool = player.torch.visible
@@ -887,7 +899,13 @@ func _process(dt: float) -> void:
 			z.drop_body()
 		z.shown = shown
 		if z.body != null:
-			z.body.visible = shown
+			if z.body.visible != shown:
+				z.body.visible = shown
+			# Retained bodies are hidden for up to 42 metres before release.
+			# Finish one-shot clips even offscreen to preserve their callbacks.
+			var animate_now: bool = shown or not z.body.once.is_empty()
+			if z.body.anim.active != animate_now:
+				z.body.anim.active = animate_now
 			if z.alive and shown:
 				_voice(z, dt, Vector2(dxp, dzp).length())
 		if not z.alive:
@@ -947,17 +965,18 @@ func _process(dt: float) -> void:
 				if z.home.has_point(Vector2(z.position.x, z.position.z)):
 					z.sleep = true
 		var f: float = maxf(0.0, 1.0 - z.age / FRESH_DAYS) if z.fresh and (night or z.roused) else 0.0
-		var zs: float = sense * (1.0 + 0.6 * f) * (0.5 if z.eating else 1.0)
+		var zs: float = step_range * (1.0 + 0.6 * f) * (0.5 if z.eating else 1.0)
 		if tgt:
 			var rng := Vector2(dxp, dzp).length()
-			var pd: float = _nv(z).path_dist(z.position.x, z.position.z)
+			var pd: float = _nv(z).path_dist(z.position.x, z.position.z) if rng < zs else -1.0
 			z.alert_t = maxf(0.0, z.alert_t - dt)
 			z.mem_t = maxf(0.0, z.mem_t - dt)
 			# A loud noise right where you are tells every one in earshot where you are, walls or not.
 			var loud: bool = z.alert_t > 8.5 and z.noise_at != Vector2.INF and z.noise_at.distance_to(Vector2(px, pz)) < 4.0
 			var heard: bool = loud or (pd >= 0.0 and rng < zs and pd < zs * 1.5)
 			z.los_t -= dt
-			var check: bool = z.los_t <= 0.0
+			# Keep close pursuit and lunge timing continuous only while sight is clear.
+			var check: bool = z.los_t <= 0.0 or (not connected and rng < 1.5 and z.seen and z.mem_t > 0.0)
 			if check:
 				z.los_t = randf_range(0.25, 0.4)
 				z.seen = _sees(z, rng, lit)
@@ -1202,7 +1221,7 @@ func _crawl(z, dt: float, px: float, pz: float, sense: float, target: bool) -> v
 		elif z.hit_t <= 0.0:
 			z.attacking = true
 			z.attack_t -= dt
-			if z.attack_t <= 0.0:
+			if z.attack_t <= 0.0 and not _wall_between(z, player.global_position, true):
 				z.attack_t = 1.8
 				player.take_damage(6.0)
 	if z.hit_t > 0.0:
@@ -1251,8 +1270,11 @@ func _sees(z, d: float, lit := false) -> bool:
 	return not _wall_between(z, pp)
 
 
-func _wall_between(z, pp: Vector3) -> bool:
-	var q := PhysicsRayQueryParameters3D.create(z.position + Vector3(0, 1.5, 0), pp + Vector3(0, player.seen_height(), 0), 1)
+func _wall_between(z, pp: Vector3, ankle := false) -> bool:
+	var start_height := 0.25 if ankle else 1.5
+	var end_height: float = 0.25 if ankle else player.seen_height()
+	var q := PhysicsRayQueryParameters3D.create(z.position + Vector3(0, start_height, 0), pp + Vector3(0, end_height, 0), 1)
+	q.hit_from_inside = ankle
 	q.exclude = [player.get_rid()]
 	return not get_world_3d().direct_space_state.intersect_ray(q).is_empty()
 

@@ -11,6 +11,8 @@ const MAX_HOMES := 3
 var player
 var doors
 var list: Array = []    # {key, rect (godot), doors: [ids], claimed, owner}
+const CELL := 32.0
+var by_cell := {}
 var by_key := {}
 var by_door := {}       # door id -> house
 var t := 0.0
@@ -31,6 +33,13 @@ func setup(p, dr) -> void:
 		var rec := {"key": key, "rect": Rect2(g.x, g.z, float(h.w), float(h.d)), "doors": h.get("doors", []), "claimed": false, "owner": ""}
 		by_key[key] = rec
 		list.append(rec)
+		var rect: Rect2 = rec.rect
+		for i in range(floori(rect.position.x/CELL),floori(rect.end.x/CELL)+1):
+			for j in range(floori(rect.position.y/CELL),floori(rect.end.y/CELL)+1):
+				var cell := Vector2i(i,j)
+				if not by_cell.has(cell):
+					by_cell[cell] = []
+				by_cell[cell].append(rec)
 		for id in rec.doors:
 			by_door[str(id)] = rec
 
@@ -41,7 +50,7 @@ func _say(s: String) -> void:
 
 func house_at(p: Vector3):
 	var q := Vector2(p.x, p.z)
-	for h in list:
+	for h in by_cell.get(Vector2i(floori(p.x/CELL),floori(p.z/CELL)),[]):
 		if (h.rect as Rect2).has_point(q):
 			return h
 	return null

@@ -1,4 +1,4 @@
-﻿extends CharacterBody3D
+extends CharacterBody3D
 ## The survivor, over-the-shoulder (Resident Evil style), with the browser
 ## game's body, clips and movement numbers (player.js): walk 4.5 m/s, sprint 7
 ## while you have breath (winded under 3 until back over 25), sneak 1.7 (hold
@@ -23,7 +23,10 @@ const PITCH_UP := 0.45
 var force_aim := false  # test hook (pose_test.gd)
 var sneaking := false
 var fall_top := -INF  # highest point of the current fall
-var step_t := 0.0  # distance to the next footstep sound
+var step_t := 0.5  # fraction of a stride remaining until contact
+var step_serial := 0
+var step_radius_mul := 1.0
+var running_gait := false
 var settle := 0.3  # seconds to ignore mouse motion after capture (the warp jumps)
 
 var hp := 100.0
@@ -106,7 +109,7 @@ func _ready() -> void:
 	cam_pitch.add_child(arm)
 	cam = Camera3D.new()
 	cam.fov = 70.0
-	cam.far = 500.0
+	cam.far = [105.0, 175.0, 500.0][int(get_tree().root.get_meta("graphics", 1))]
 	arm.add_child(cam)
 	cam.current = true
 	# Flashlight held at the chest, pointing where you look; F toggles it.
@@ -489,19 +492,9 @@ func _physics_process(dt: float) -> void:
 			top *= 0.6  # a shot leg or a hard fall
 	moving_now = moving
 	sprinting_now = sprint
-	# footsteps: quicker when running, quiet when sneaking
-	if is_on_floor() and hvel.length() > 0.8 and in_car == null:
-		step_t -= dt * hvel.length()
-		if step_t <= 0.0:
-			step_t = 1.45
-			var sn := get_tree().get_first_node_in_group("sound")
-			if sn:
-				sn.play("step", global_position, 0.25 if sneaking else (0.9 if sprint else 0.55), randf_range(0.9, 1.1))
-	else:
-		step_t = 0.3
 	if sprint and alive:
 		skills.gain("fitness", dt * 0.6)
-	surv.tick(dt, moving, sprint, weapons.cool > 0.0)
+
 	var air := not is_on_floor()
 	# a fall: past 1.2 m it hurts, and you limp a while (main.js onLand)
 	if air:
@@ -534,7 +527,12 @@ func _physics_process(dt: float) -> void:
 			body.play_once("Jump", 0.9)
 	else:
 		velocity.y -= 9.8 * dt
+	var before := global_position
 	move_and_slide()
+	# Measure the slide itself, excluding any later teleport to a safe spot.
+	var travel := global_position - before
+	var distance := Vector2(travel.x, travel.z).length()
+	surv.tick(dt, moving, sprint and distance > 0.16 * dt, weapons.cool > 0.0)
 	_unstick(dt)
 
 	var want := model.rotation.y
@@ -546,23 +544,46 @@ func _physics_process(dt: float) -> void:
 
 	if alive:
 		weapons.tick(dt, captured and Input.is_action_pressed("attack"), captured and Input.is_action_just_pressed("attack"), aiming)
-	_animate()
+	_animate(distance, dt, sprint)
 
 
-func _animate() -> void:
-	if not alive:
+func _animate(distance: float, dt: float, sprint: bool) -> void:
+	if not alive or not is_on_floor() or not climb_path.is_empty() or grabbed:
+		step_t = 0.5
+		running_gait = false
+		if alive and grabbed:
+			body.play("Idle")
 		return
-	var sp := Vector2(velocity.x, velocity.z).length()
-	if sneaking and not (peeking() and weapons.is_gun()):
-		body.play("CrouchWalk" if sp > 0.2 else "CrouchIdle", clampf(sp / 1.3, 0.7, 1.4))
-	elif (aiming or weapons.ready_t > 0.0) and (weapons.is_gun() or weapons.current == "esaw") and sp < 2.6:
-		body.play("Aim")
-	elif sp > 2.8:
-		body.play("Run", clampf(sp / 5.6, 0.8, 1.35))
-	elif sp > 0.2:
-		body.play("Walk", clampf(sp / 1.5, 0.7, 1.6))
-	else:
-		body.play("Idle")
+	var sp := distance / dt
+	var crouched: bool = sneaking and not (peeking() and weapons.is_gun())
+	var raised: bool = (aiming or weapons.ready_t > 0.0) and (weapons.is_gun() or weapons.current == "esaw")
+	# Separate thresholds keep small collision corrections from switching gaits.
+	running_gait = not crouched and sp > (2.55 if running_gait else 2.85)
+	if sp < 0.16:
+		body.play("CrouchIdle" if crouched else ("Aim" if raised else "Idle"))
+		return
+	var clip := "Walk"
+	var base_speed := 1.5
+	if crouched:
+		clip = "CrouchWalk"
+		base_speed = 1.3
+	elif running_gait:
+		clip = "Run"
+		base_speed = 5.6
+	elif raised:
+		clip = "AimWalk"
+	var rate := clampf(sp / base_speed, 0.18, 1.9)
+	body.play(clip, rate)
+	# Two contacts per loop. Keep the fractional remainder between physics ticks.
+	var cycle: float = body.anim.get_animation(clip).length
+	step_t -= 2.0 * distance / (base_speed * cycle)
+	if step_t <= 0.0:
+		step_t += 1.0
+		step_radius_mul = 0.45 if sneaking else (1.35 if sprint else 1.0)
+		step_serial += 1
+		var sn := get_tree().get_first_node_in_group("sound")
+		if sn:
+			sn.play("step", global_position, 0.25 if sneaking else (0.9 if sprint else 0.55), randf_range(0.9, 1.1))
 
 
 func _process(dt: float) -> void:

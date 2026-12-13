@@ -168,3 +168,13 @@ Frames slower than 60 fps: 149 (2.2%)
 Average draw calls 186, objects drawn 186
 Video memory 109 MB, static memory 93 MB
 
+=== 2026-12-13T18:32:02 ===
+GPU: Intel(R) UHD Graphics (1.4.323)
+Resolution: 1920x1080, vsync off, occlusion culling ON, options --bench --short --offline
+City browser game's City in 2 ms; first frame 3607 ms after engine start
+Frames 2224 over 50.6 s
+Average fps 43.9; median frame 22.10 ms; 1% worst frames 43.67 ms (23 fps); slowest 103.8 ms
+Frames slower than 60 fps: 1987 (89.3%)
+Average draw calls 1, objects drawn 1
+Video memory 234 MB, static memory 74 MB
+

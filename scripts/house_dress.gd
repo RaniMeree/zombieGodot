@@ -79,9 +79,14 @@ func setup() -> void:
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.mesh = meshes[kind]
+		mm.use_colors = not CLUTTER.has(kind)
 		mm.instance_count = list.size()
 		for k in range(list.size()):
 			mm.set_instance_transform(k, list[k])
+			if mm.use_colors:
+				var pos: Vector3 = list[k].origin
+				var patina := hash2(pos.x,pos.z,4.0)
+				mm.set_instance_color(k,Color(0.65,0.69,0.63).lerp(Color(1.0,0.96,0.89),patina))
 		var mi := MultiMeshInstance3D.new()
 		mi.multimesh = mm
 		if not CLUTTER.has(kind):
@@ -135,9 +140,10 @@ func _box(st: SurfaceTool, a: Vector3, b: Vector3, col: Color) -> void:
 ## a b c d counter-clockwise seen from outside.
 func _quad(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, col: Color) -> void:
 	var n := (b - a).cross(c - a).normalized()
-	st.set_color(col)
 	st.set_normal(n)
 	for v in [a, c, b, a, d, c]:  # Godot: clockwise is the front
+		var wear := smoothstep(0.0, 0.36, v.y)
+		st.set_color(col * Color(0.55,0.57,0.49).lerp(Color.WHITE,wear))
 		st.add_vertex(v)
 
 
@@ -266,6 +272,8 @@ func _clutter(houses: Array, doors: Dictionary) -> void:
 			if doors.has(str(id)):
 				dps.append(Vector2(float(doors[str(id)].x), float(doors[str(id)].z)))
 		var placed: Array = []
+		# Clusters suggest a hurried move, an improvised bed or a drinking spot.
+		var motif: Array = [["box","box","trashbag"],["pillows","chair"],["bottles","chair"],[]][rng.randi_range(0,3)]
 		var want := rng.randi_range(2, 4)
 		for t in range(30):
 			if placed.size() >= want:
@@ -277,6 +285,8 @@ func _clutter(houses: Array, doors: Dictionary) -> void:
 				if pick <= 0.0:
 					kind = k
 					break
+			if placed.size() < motif.size() and t < 14:
+				kind = motif[placed.size()]
 			if kind == "":
 				kind = "box"
 			var rad: float = CLUTTER[kind][1]

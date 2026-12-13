@@ -302,7 +302,55 @@ var cloud_drift := 0.0
 var street_wet := -1.0
 
 
+var graphics := 1
+var video_path := "user://video.cfg"
+
+func choose_graphics(index: int) -> void:
+	graphics = clampi(index, 0, 2)
+	var cfg := ConfigFile.new()
+	cfg.set_value("video", "preset", graphics)
+	if cfg.save(video_path) != OK:
+		push_warning("Video settings could not be saved")
+	_apply_graphics()
+
+func _apply_graphics() -> void:
+	get_tree().root.set_meta("graphics", graphics)
+	var high := graphics == 2
+	var low := graphics == 0
+	env.ssil_enabled = high
+	env.ssao_enabled = not low
+	env.ssr_enabled = not low
+	env.ssr_max_steps = 48 if high else 16
+	env.glow_enabled = not low and not "--no-glow" in OS.get_cmdline_user_args()
+	RenderingServer.environment_set_ssao_quality(RenderingServer.ENV_SSAO_QUALITY_MEDIUM if high else RenderingServer.ENV_SSAO_QUALITY_VERY_LOW, not high, 0.5, 2, 50, 300)
+
+	get_viewport().scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR if high else Viewport.SCALING_3D_MODE_FSR
+	get_viewport().scaling_3d_scale = [0.60, 0.75, 1.0][graphics]
+	get_viewport().mesh_lod_threshold = [2.4,1.4,1.0][graphics]
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--scale="):
+			get_viewport().scaling_3d_scale = clampf(float(a.substr(8)), 0.4, 1.5)
+	sun.directional_shadow_max_distance = [30.0,45.0,90.0][graphics]
+	sun.directional_shadow_fade_start = 0.78
+	sun.shadow_enabled = not low or clock.kind not in ["storm", "blizzard"]
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL if low else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	print("Video preset ", graphics, " scale ", get_viewport().scaling_3d_scale)
+
 func _environment() -> void:
+	var cfg := ConfigFile.new()
+	var args := OS.get_cmdline_user_args()
+	if RenderingServer.get_video_adapter_name().contains("Intel(R) UHD"):
+		graphics = 0
+	if "--skipmenu" in args:
+		video_path = "user://video_test.cfg"
+	elif cfg.load(video_path) == OK:
+		graphics = clampi(int(cfg.get_value("video", "preset", 1)), 0, 2)
+	if "--high" in args:
+		graphics = 2
+	elif "--performance" in args:
+		graphics = 0
+	elif "--balanced" in args:
+		graphics = 1
 	# The look slides between a grey overcast day and a near-black night
 	# (cold dim moonlight, dark fog) as the clock turns: see _process.
 	var day: bool = not clock.night
@@ -316,26 +364,10 @@ func _environment() -> void:
 	sky.radiance_size = Sky.RADIANCE_SIZE_256
 	sky.sky_material = sky_mat
 	env.sky = sky
-	env.ssao_enabled = true
 	env.ssao_radius = 1.2
 	env.ssao_intensity = 2.0
 	env.adjustment_enabled = true
-	env.adjustment_contrast = 1.2
-	env.adjustment_saturation = 1.15
-	env.ssr_enabled = true  # puddles and wet streets mirror the sky and the houses
-	env.ssr_max_steps = 48
-	env.ssil_enabled = true  # light bouncing off walls and ground onto what is near (colour in the shade)
 	env.ssil_intensity = 0.8
-	# A computer without a graphics card (measured on Intel UHD: bounced light and full
-	# corner shading took the frame rate from 60 to 18): those cut down, the 3D drawn at
-	# 75 % and sharpened back up. --high keeps everything at full.
-	if not "--high" in OS.get_cmdline_user_args():
-		env.ssil_enabled = false
-		env.ssr_max_steps = 16
-		RenderingServer.environment_set_ssao_quality(RenderingServer.ENV_SSAO_QUALITY_VERY_LOW, true, 0.5, 2, 50, 300)
-		RenderingServer.environment_set_ssr_roughness_quality(RenderingServer.ENV_SSR_ROUGHNESS_QUALITY_DISABLED)
-		get_viewport().scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR
-		get_viewport().scaling_3d_scale = 0.75
 	env.background_mode = Environment.BG_SKY
 	env.fog_sky_affect = 0.3  # the clouds stay visible through the haze
 	env.background_color = Color(0.42, 0.44, 0.47) if day else Color(0.025, 0.03, 0.04)
@@ -345,10 +377,6 @@ func _environment() -> void:
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES  # the browser game's ACES look
 	env.tonemap_white = 6.0
 	env.tonemap_exposure = 1.0 if day else 1.25
-	env.glow_enabled = not "--no-glow" in OS.get_cmdline_user_args()
-	for a in OS.get_cmdline_user_args():
-		if a.begins_with("--scale="):
-			get_viewport().scaling_3d_scale = float(a.substr(8))
 	env.glow_intensity = 0.6
 	env.glow_bloom = 0.05
 	env.fog_enabled = true
@@ -362,12 +390,9 @@ func _environment() -> void:
 	sun.light_energy = 0.55 if day else 0.07
 	sun.light_color = Color(0.85, 0.88, 0.95) if day else Color(0.6, 0.7, 1.0)
 	sun.shadow_enabled = true
-	sun.directional_shadow_max_distance = 90.0
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	sun.shadow_blur = 1.5
-	if not "--high" in OS.get_cmdline_user_args():
-		sun.directional_shadow_max_distance = 45.0  # laptop: shadows nearer (a forest's shadows cost a third of the frame)
 	add_child(sun)
+	_apply_graphics()
 	rain = preload("res://scripts/rain.gd").new()
 	add_child(rain)
 	# Street and alley lamps come on at dusk (lights inside the walk-in rooms stay on).
@@ -399,18 +424,23 @@ func _old_city() -> Node3D:
 	c.set_meta("interior_rects", [])
 	c.set_meta("containers", [])
 	var path := WT.DIR + "lights_B.json"
-	if FileAccess.file_exists(path):
-		var data = JSON.parse_string(FileAccess.get_file_as_string(path))
-		if data is Array:
-			for l in data:
-				var o := OmniLight3D.new()
-				var g := WT.to_godot(float(l[0]), float(l[2]))
-				o.position = Vector3(g.x, float(l[1]), g.z)
-				o.light_color = Color(str(l[3])).lerp(Color("#ffb060"), 0.5)  # the grim City's amber
-				o.light_energy = clampf(float(l[4]), 0.4, 2.5)
-				o.omni_range = clampf(float(l[5]) if float(l[5]) > 0.0 else 12.0, 6.0, 18.0)
-				o.shadow_enabled = false
-				c.add_child(o)
+	var data = JSON.parse_string(FileAccess.get_file_as_string(path)) if FileAccess.file_exists(path) else null
+	var fallback: bool = not data is Array or data.is_empty()
+	if fallback:
+		data = JSON.parse_string(FileAccess.get_file_as_string("res://data/avenue_lights.json"))
+	if data is Array:
+		for l in data:
+			var o := OmniLight3D.new()
+			var g := WT.to_godot(float(l[0]), float(l[2]))
+			o.position = Vector3(g.x, float(l[1]), g.z)
+			o.light_color = Color(str(l[3])).lerp(Color("#ffb060"), 0.5)  # the grim City's amber
+			o.light_energy = float(l[4]) if fallback else clampf(float(l[4]), 0.4, 2.5)
+			o.distance_fade_enabled = true
+			o.distance_fade_begin = 32.0
+			o.distance_fade_length = 14.0
+			o.omni_range = clampf(float(l[5]) if float(l[5]) > 0.0 else 12.0, 6.0, 18.0)
+			o.shadow_enabled = false
+			c.add_child(o)
 	return c
 
 
@@ -420,6 +450,11 @@ func _sky(dt: float) -> void:
 	var w: Dictionary = clock.wx()
 	wx_light += (float(w.light) - wx_light) * (1.0 if dt == 0.0 else minf(1.0, dt * 0.3))
 	var l := wx_light
+	var phase := fposmod(clock.t, clock.CYCLE) / float(clock.DAY_LEN)
+	var dawn := (1.0 - smoothstep(0.0, 0.22, phase)) * (1.0 - d)
+	var dusk := smoothstep(0.76, 1.0, phase) * (1.0 - d) * l
+	env.adjustment_contrast = lerpf(1.11, 0.97, d)
+	env.adjustment_saturation = lerpf(0.79 + 0.24 * l, 0.84, d)
 	var day_bg := Color(0.55, 0.6, 0.66) * (0.55 + 0.45 * l)
 	env.background_color = day_bg.lerp(Color(0.025, 0.03, 0.04), d)
 	if sky_mat:  # the sky darkens with the night and the weather
@@ -433,20 +468,23 @@ func _sky(dt: float) -> void:
 		sky_mat.set_shader_parameter("cover", clampf(0.3 + (1.0 - l) * 0.9, 0.0, 1.0))
 		sky_mat.set_shader_parameter("light", 1.0 - d)
 		sky_mat.set_shader_parameter("drift", cloud_drift)
-	env.fog_light_color = env.background_color
+	env.fog_light_color = env.background_color.lerp(Color(0.54,0.65,0.76), dawn * 0.55).lerp(Color(0.94,0.55,0.34), dusk * 0.42)
 	# Day as the browser game lit it: a bright sky light from above (its hemisphere light,
 	# warm-grey ground bounce) and a strong warm sun; grey and flat only when it is overcast.
-	env.ambient_light_color = Color(0.84, 0.88, 0.93).lerp(Color(0.38, 0.42, 0.52), d)
-	env.ambient_light_energy = lerpf(0.72 * (0.6 + 0.4 * l), 0.16, d)  # deeper shade: more contrast, less flat
+	env.ambient_light_sky_contribution = lerpf(1.0,0.22,d)
+	env.ambient_light_color = Color(0.84, 0.88, 0.93).lerp(Color(0.46, 0.54, 0.69), d)
+	env.ambient_light_energy = lerpf(0.72 * (0.6 + 0.4 * l), 0.34, d)  # deeper shade: more contrast, less flat
 	env.tonemap_exposure = lerpf(0.95 + 0.1 * l, 1.35, d)  # a rainy day is a dim one
 	env.glow_intensity = lerpf(0.0, 0.6, d)
 	env.fog_density = lerpf(0.006 + 0.012 * (1.0 - l), 0.03, d)  # haze softens the distance
 	sun.light_energy = lerpf(2.1 * (0.12 + 0.88 * l * l), 0.07, d)  # under rain clouds the sun is weak: soft, faint shadows
-	sun.light_color = Color(1.0, 0.945, 0.86).lerp(Color(0.6, 0.7, 1.0), d)
+	sun.light_color = Color(1.0, 0.945, 0.86).lerp(Color(1.0,0.61,0.36), dusk).lerp(Color(0.85,0.91,1.0),dawn).lerp(Color(0.6, 0.7, 1.0), d)
 	var on := d > 0.35
 	if street_lights.size() > 0 and (street_lights[0] as Light3D).visible != on:
 		for s in street_lights:
 			(s as Light3D).visible = on
+	if graphics == 0:
+		sun.shadow_enabled = clock.kind not in ["storm","blizzard"]
 	rain.set_kind(clock.kind)
 	# the streets get wet in the rain (puddles spread, darker and shinier) and dry slowly after
 	var wet_to := 1.0 if clock.kind == "storm" else (0.8 if clock.kind == "rain" else 0.0)

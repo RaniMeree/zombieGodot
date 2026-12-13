@@ -1,7 +1,7 @@
 extends Node
 ## The body's needs, from the browser game (player.js update, main.js updateCold,
 ## sleep and the infection), with the same numbers:
-## - Food runs out in about 90 minutes, water in about 60; empty either and you
+## - Food runs out in about 90 minutes, water in about 60 (25% faster during offline sprints); empty either and you
 ##   lose 1 health a second. Fed and watered and left alone for 4 s, wounds heal
 ##   1.5 a second.
 ## - Rest drains over a day awake (faster sprinting); standing still takes the
@@ -21,6 +21,8 @@ const MAX_EXTRA := 3
 var player
 var clock  # world_clock.gd
 var warm := false  # by a fire (water.gd)
+var shelter_timer := 0.0
+var house_shelter := false
 var indoor: Array = []  # Rect2s of the walk-in rooms (a roof over you)
 var beds: Array = []    # Vector3s
 var calm_t := 10.0
@@ -188,7 +190,12 @@ func tick(dt: float, moving: bool, sprinting: bool, swinging: bool) -> void:
 	calm_t += dt
 	var half := 0.5 if sleeping else 1.0
 	player.food = maxf(0.0, player.food - dt * 0.0185 * half)
-	player.water = maxf(0.0, player.water - dt * 0.028 * half)
+	var water_rate := 0.028
+	if moving and sprinting and not sleeping:
+		var net := get_tree().get_first_node_in_group("net")
+		if net == null or not net.online():
+			water_rate *= 1.25
+	player.water = maxf(0.0, player.water - dt * water_rate * half)
 	_rot(dt)
 	limp_t = maxf(0.0, limp_t - dt)
 	if bleed > 0.0:
@@ -235,7 +242,12 @@ func _cold(dt: float) -> void:
 	var air: float = clock.air_temp()
 	var w: Dictionary = clock.wx()
 	var p: Vector3 = player.global_position
-	under_roof = false
+	shelter_timer -= dt
+	if shelter_timer <= 0.0:
+		shelter_timer = 0.25
+		var homes := get_tree().get_first_node_in_group("homes")
+		house_shelter = homes != null and homes.house_at(p) != null
+	under_roof = house_shelter
 	for r in indoor:
 		if (r as Rect2).has_point(Vector2(p.x, p.z)):
 			under_roof = true

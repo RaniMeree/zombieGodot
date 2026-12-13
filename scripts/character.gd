@@ -32,6 +32,8 @@ var _names := {}  # canonical bone name -> [bone names in this skeleton]  # alph
 # One converted clip library per model and clip set: the first zombie of a kind
 # pays for the conversion, the rest share it.
 static var _libs := {}
+static var _infected_models := {}
+static var _tinted := {}
 
 var body: Node3D
 var skel: Skeleton3D
@@ -44,7 +46,12 @@ var once := ""  # a one-shot clip that is playing (Swing, Reload, Jump, Death)
 
 
 func _ready() -> void:
-	body = (load(model_path) as PackedScene).instantiate()
+	if model_path.begins_with("res://assets/zombies/"):
+		if not _infected_models.has(model_path):
+			_infected_models[model_path] = load(model_path)
+		body = _infected_models[model_path].instantiate()
+	else:
+		body = (load(model_path) as PackedScene).instantiate()
 	add_child(body)
 	skel = body.find_children("*", "Skeleton3D", true, false)[0]
 	var meshes := skel.find_children("*", "MeshInstance3D", true, false)
@@ -60,9 +67,15 @@ func _ready() -> void:
 			for s in range(mi.get_surface_override_material_count()):
 				var base := mi.mesh.surface_get_material(s)
 				if base is StandardMaterial3D:
-					var mat := (base as StandardMaterial3D).duplicate() as StandardMaterial3D
-					mat.albedo_color = mat.albedo_color * Color(tint.r, tint.g, tint.b).lerp(Color.WHITE, 1.0 - tint.a)
-					mi.set_surface_override_material(s, mat)
+					var shade_key := str(base.get_instance_id()) + tint.to_html()
+					if not _tinted.has(shade_key):
+						var mat := (base as StandardMaterial3D).duplicate() as StandardMaterial3D
+						# Skin shares the main atlas. Keep the wash subtle.
+						var weight := tint.a * (0.32 if s == 0 and tint.g > 0.6 else 1.0)
+						mat.albedo_color *= Color.WHITE.lerp(Color(tint.r, tint.g, tint.b),weight)
+						mat.roughness = maxf(mat.roughness,0.68)
+						_tinted[shade_key] = mat
+					mi.set_surface_override_material(s, _tinted[shade_key])
 	var re := RegEx.create_from_string("^mixamorig\\d*")
 	var re2 := RegEx.create_from_string("_\\d+$")
 	for b in range(skel.get_bone_count()):
@@ -97,6 +110,8 @@ func _ready() -> void:
 			var new_rig := _is_new_rig(src)
 			var k := k_new if new_rig else 1.0
 			lib.add_animation(clip, _convert(src, skel_path, k, clip in loops, hip_s))
+		if lib.has_animation("Walk") and lib.has_animation("Aim"):
+			lib.add_animation("AimWalk", _aim_walk(lib.get_animation("Walk"), lib.get_animation("Aim")))
 		_libs[key] = lib
 	anim.add_animation_library("", _libs[key])
 	if with_hand:
@@ -111,6 +126,31 @@ func _ready() -> void:
 		feet.setup(skel, bone_for)
 	anim.animation_finished.connect(func(_n): once = "")
 	play("Idle")
+
+
+## Keep the walk's hips and legs, replacing only rotations under the spine.
+## Bake once per shared library so movement still uses a single animation.
+func _aim_walk(walk: Animation, aim: Animation) -> Animation:
+	var combined := walk.duplicate() as Animation
+	var spine := skel.find_bone(bone_for("mixamorigSpine"))
+	if spine < 0:
+		return combined
+	for t in range(combined.get_track_count()):
+		if combined.track_get_type(t) != Animation.TYPE_ROTATION_3D:
+			continue
+		var path := combined.track_get_path(t)
+		var bone := skel.find_bone(path.get_subname(0))
+		while bone >= 0 and bone != spine:
+			bone = skel.get_bone_parent(bone)
+		if bone < 0:
+			continue
+		var source := aim.find_track(path, Animation.TYPE_ROTATION_3D)
+		if source < 0:
+			continue
+		for i in range(combined.track_get_key_count(t)):
+			var time := combined.track_get_key_time(t, i) * aim.length / walk.length
+			combined.track_set_key_value(t, i, aim.rotation_track_interpolate(source, time))
+	return combined
 
 
 func _source(file: String) -> Animation:

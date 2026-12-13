@@ -7,6 +7,7 @@
 // Godot's world_tiles.gd draws them as MultiMeshes. ONLY=B,C... for some sets only.
 import { execFileSync } from "node:child_process";
 import { restart } from "./chrome.mjs";
+import { existsSync } from "node:fs";
 const run = (code) => JSON.parse(execFileSync("node", ["cdp.mjs", "-e", code], { encoding: "utf8", maxBuffer: 1 << 26 }));
 console.log(JSON.stringify(await restart()));
 const GRAB = (rootExpr, set) => `
@@ -43,12 +44,13 @@ const GRAB = (rootExpr, set) => `
   }
   return [${JSON.stringify(set)}, keep.length, n];`;
 const ONLY = process.env.ONLY ? process.env.ONLY.split(",") : null;
-if (!ONLY) {
+if (!ONLY && !existsSync(new URL("../../export_out/ik_w.json", import.meta.url))) {
   run(`const ex = await import("/export/export.js?v=2"); ex.uncull(); await new Promise((r) => setTimeout(r, 8000)); return 1;`);
   console.log(JSON.stringify(run(GRAB("game.outer.scene", "w"))));
 }
 const ids = ONLY || run(`const L = await import("/src/land.js"); return [...L.TOWNS.filter((t) => t.late).map((t) => t.id), ...L.PLACES.map((p) => p.id)];`);
 for (const id of ids) {
+  if (existsSync(new URL("../../export_out/ik_t" + id + ".json", import.meta.url))) continue;   // done before (resume)
   const heap = run("return performance.memory.usedJSHeapSize / 1e6 | 0;");
   if (heap > 2600) console.log("restart", heap, JSON.stringify(await restart()));
   const r = run(`const L = await import("/src/land.js"), W = await import("/src/world.js"), U = await import("/src/unload.js");

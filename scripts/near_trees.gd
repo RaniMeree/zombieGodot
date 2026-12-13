@@ -110,7 +110,9 @@ static func _cover(img: Image, k: float) -> float:
 
 func setup(p) -> void:
 	player = p
-	high = "--high" in OS.get_cmdline_user_args()
+	var preset := int(get_tree().root.get_meta("graphics", 1))
+	high = preset == 2
+	NEAR = [12.0, 30.0, 45.0][preset]
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--near="):
 			NEAR = float(a.substr(7))

@@ -30,6 +30,7 @@ var player: Node3D
 
 
 func _ready() -> void:
+	_sync_graphics()
 	load_mats()
 	# The real models are loaded here, on the main thread: loading them inside the tile
 	# threads waits on the renderer and stalls the squares round you.
@@ -175,6 +176,10 @@ func _texture(file) -> Texture2D:
 	var img := Image.load_from_file(ProjectSettings.globalize_path(DIR + "tex/" + key))
 	var t: Texture2D = null
 	if img:
+		var limit := 512 if street_graphics == 0 else (1024 if street_graphics == 1 else 4096)
+		var longest := maxi(img.get_width(), img.get_height())
+		if longest > limit:
+			img.resize(maxi(1,img.get_width()*limit/longest), maxi(1,img.get_height()*limit/longest), Image.INTERPOLATE_BILINEAR)
 		img.generate_mipmaps()
 		t = ImageTexture.create_from_image(img)
 	tex[key] = t
@@ -186,6 +191,21 @@ func _texture(file) -> Texture2D:
 ## puddles (shaders/street.gdshader). All of them, so the rain can wet them.
 const STREET := {"aa9e3d7e4228a07b.jpg": 0, "79779dfaacf2b841.jpg": 1}
 static var street_mats: Array = []
+static var street_lock := Mutex.new()
+static var street_wet := 0.0
+static var street_graphics := 1
+
+
+# Only the main thread reads scene metadata. Workers inherit the current preset.
+func _sync_graphics() -> void:
+	var preset := clampi(int(get_tree().root.get_meta("graphics", 1)), 0, 2)
+	if preset == street_graphics:
+		return
+	street_lock.lock()
+	street_graphics = preset
+	for sm in street_mats:
+		(sm as ShaderMaterial).set_shader_parameter("graphics", preset)
+	street_lock.unlock()
 
 
 func _street_mat(d: Dictionary, look: int, has_colors: bool) -> ShaderMaterial:
@@ -208,14 +228,23 @@ func _street_mat(d: Dictionary, look: int, has_colors: bool) -> ShaderMaterial:
 			sm.set_shader_parameter("uv_offset", Vector2(uv[2], uv[3]))
 	sm.set_shader_parameter("use_vc", has_colors)
 	sm.set_shader_parameter("look", look)
+	street_lock.lock()
+	sm.set_shader_parameter("graphics", street_graphics)
+	sm.set_shader_parameter("wet", street_wet)
 	street_mats.append(sm)
+	street_lock.unlock()
 	return sm
 
 
 ## How wet the streets are (0 dry .. 1 pouring): puddles spread, everything darker and shinier.
 static func set_wet(w: float) -> void:
+	if w == street_wet:
+		return
+	street_lock.lock()
+	street_wet = w
 	for sm in street_mats:
 		(sm as ShaderMaterial).set_shader_parameter("wet", w)
+	street_lock.unlock()
 
 
 func material(id: String, has_colors: bool) -> Material:
@@ -286,6 +315,9 @@ func material(id: String, has_colors: bool) -> Material:
 func _load(name: String) -> Node3D:
 	var root: Node3D = null
 	var baked := DIR + "baked/" + name + ".scn"
+	var lite := DIR + "laptop/" + name + ".scn"
+	if street_graphics < 2 and FileAccess.file_exists(lite) and FileAccess.get_modified_time(lite) >= FileAccess.get_modified_time(baked):
+		baked = lite
 	if FileAccess.file_exists(baked):
 		var ps := ResourceLoader.load(baked, "", ResourceLoader.CACHE_MODE_IGNORE) as PackedScene
 		if ps:
@@ -1155,29 +1187,58 @@ func _exit_tree() -> void:
 	for key in pending:
 		WorkerThreadPool.wait_for_task_completion(pending[key])
 	pending.clear()
+	for holder in results.values():
+		holder.free()
+	results.clear()
+	street_lock.lock()
+	street_mats.clear()
+	street_lock.unlock()
 
+
+# Keep at most one previous row while reversing across a seam. Eviction is
+# bounded even on long drives and the original nodes retain local changes.
+var previous_row: Array = []
+var wanted := {}
+var stream_center := Vector2i.MAX
 
 ## Load what is round a Godot position.
 func want(at: Vector3) -> void:
 	var c := tile_of(at.x + CITY_AT.x, at.z + CITY_AT.y)
+	# A short overlap keeps a step across the seam from reloading a whole row.
+	if stream_center != Vector2i.MAX:
+		var old := Vector2(GX0,GZ0) + (Vector2(stream_center) + Vector2(0.5,0.5)) * TILE
+		var offset := Vector2(at.x,at.z) + CITY_AT - old
+		if absf(offset.x) < TILE * 0.5 + 12.0:
+			c.x = stream_center.x
+		if absf(offset.y) < TILE * 0.5 + 12.0:
+			c.y = stream_center.y
+	if stream_center == c and not wanted.is_empty():
+		return
+	stream_center = c
 	var keep := {}
 	var need: Array = []
 	for i in range(c.x - RANGE, c.x + RANGE + 1):
 		for j in range(c.y - RANGE, c.y + RANGE + 1):
 			var key := "%d_%d" % [i, j]
 			keep[key] = true
+			previous_row.erase(key)
 			if not loaded.has(key) and not pending.has(key):
 				need.append([absi(i - c.x) + absi(j - c.y), key])
+	wanted = keep
 	need.sort()  # the square you are in first, then the ones round it
 	for n in need:
 		pending[n[1]] = WorkerThreadPool.add_task(_work.bind(n[1]))
 	for key in loaded.keys():
-		if not keep.has(key):
-			loaded[key].queue_free()
-			loaded.erase(key)
+		if not keep.has(key) and not previous_row.has(key):
+			previous_row.append(key)
+	while previous_row.size() > 3:
+		var expired: String = previous_row.pop_front()
+		loaded[expired].queue_free()
+		loaded.erase(expired)
 
 
 func _process(_dt: float) -> void:
+	_sync_graphics()
 	if player:
 		want(player.global_position)
 		# The City's box occluders hide the exported squares too (Godot's occlusion
@@ -1192,6 +1253,9 @@ func _process(_dt: float) -> void:
 	for key in done:
 		WorkerThreadPool.wait_for_task_completion(pending[key])
 		pending.erase(key)
+		if not wanted.has(key):
+			done[key].free()
+			continue
 		add_child(done[key])
 		loaded[key] = done[key]
 
