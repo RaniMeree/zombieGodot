@@ -195,6 +195,11 @@ func _ready() -> void:
 			nt.add_to_group("near_trees")
 			add_child(nt)
 			nt.setup(player)
+		if not "--nograss" in args:
+			var gr := preload("res://scripts/grass.gd").new()
+			gr.name = "Grass"
+			add_child(gr)
+			gr.setup(player)
 		var bu := preload("res://scripts/build.gd").new()
 		bu.add_to_group("build")
 		add_child(bu)

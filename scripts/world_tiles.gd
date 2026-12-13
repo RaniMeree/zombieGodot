@@ -586,7 +586,8 @@ func _kinds_from(base: String) -> Dictionary:
 ## instance colour]. Tree crowns are built from cards of real leaves round a core.
 ## [file, tinted, cluster]: cluster puts a set's variants (Poly Haven ships them in a
 ## row) round one centre, turned, so a bush or a tuft is full from every side.
-const REAL := {"rock": ["rock_07", false, false], "lump": ["shrub_03", true, true], "tuft": ["grass_medium_02", true, true]}
+## Bushes: a round bush of leaf-cluster cards made in Blender (tools/blender/plants.py).
+const REAL := {"rock": ["rock_07", false, false], "lump": ["bush_a", false, false], "tuft": ["grass_medium_02", true, true]}
 const NATURE := "res://assets/nature/"
 static var real_cache := {}
 static var real_lock := Mutex.new()
@@ -1012,6 +1013,14 @@ func _real_kind(kind: String, box: AABB) -> ArrayMesh:
 			mat.backlight_enabled = true
 			mat.backlight = Color(0.3, 0.35, 0.2)
 			mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		elif mat.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
+			# leaf cards (two-sided already, their light from the bush's round shape)
+			mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+			mat.alpha_scissor_threshold = 0.5
+			mat.cull_mode = BaseMaterial3D.CULL_BACK
+			mat.backlight_enabled = true
+			mat.backlight = Color(0.22, 0.26, 0.12)
+			mat.roughness = 0.85
 		out.surface_set_material(sidx, mat)
 	return out
 
