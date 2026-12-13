@@ -263,6 +263,11 @@ func _ready() -> void:
 		wn.add_to_group("windows")
 		add_child(wn)
 		wn.setup(player)
+		if not "--nodress" in args:
+			var hd := preload("res://scripts/house_dress.gd").new()
+			hd.name = "HouseDress"
+			add_child(hd)
+			hd.setup()
 		if sv.loaded_data.has("windows"):
 			wn.load_state(sv.loaded_data.windows)
 		var wa := preload("res://scripts/water.gd").new()

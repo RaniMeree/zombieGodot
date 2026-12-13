@@ -8,6 +8,7 @@ extends Node3D
 ## From export_out/doors/*.json ("windows", export.js markWindows).
 
 const WT = preload("res://scripts/world_tiles.gd")
+const HD = preload("res://scripts/house_dress.gd")
 const Y0 := 0.9
 const Y1 := 2.0
 const MAX_BOARDS := 3
@@ -39,6 +40,7 @@ func setup(p) -> void:
 	shard_mat = StandardMaterial3D.new()
 	shard_mat.albedo_color = Color(0.78, 0.86, 0.9, 0.7)
 	shard_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	shard_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	var dir := WT.DIR + "doors/"
 	var seen := {}
 	if DirAccess.dir_exists_absolute(dir):
@@ -58,6 +60,9 @@ func setup(p) -> void:
 					"boards": [], "nailed": bool(r.nailed), "hp": 2.5, "node": null, "shake": 0.0}
 				for i in range(int(r.boards)):
 					w.boards.append(12.0)
+				# The City's homes: one window in nine already smashed (looters, the dead), glass left in the frame.
+				if not w.broken and w.boards.is_empty() and HD.in_city(float(r.x), float(r.z)) and HD.hash2(float(r.x), float(r.z), 5.0) < 0.11:
+					w.broken = true
 				list.append(w)
 				var a := _end(w, -1.0)
 				var b := _end(w, 1.0)
@@ -184,6 +189,10 @@ func _build(w: Dictionary) -> void:
 	else:
 		var r := RandomNumberGenerator.new()
 		r.seed = hash(w.id)
+		var jag := MeshInstance3D.new()  # what is left in the frame: jagged teeth along the edges
+		jag.mesh = _jagged(float(w.w), Y1 - Y0, r)
+		jag.material_override = shard_mat
+		root.add_child(jag)
 		for i in range(9):
 			var s := MeshInstance3D.new()
 			var bm := BoxMesh.new()
@@ -500,3 +509,28 @@ func _win_test() -> void:
 		print("WIN t=%.1f feet %.2f head %.2f frame top %.2f" % [0.3 * (i + 1), player.global_position.y, head, top])
 		get_viewport().get_texture().get_image().save_png(ProjectSettings.globalize_path("res://shots/win_%d.png" % i))
 	get_tree().quit()
+
+
+## Broken glass left in a frame w x h (centred on 0): teeth of glass from each edge.
+func _jagged(w: float, h: float, r: RandomNumberGenerator) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_normal(Vector3.BACK)
+	var edges := [[Vector2(-w / 2, -h / 2), Vector2(w / 2, -h / 2), Vector2(0, 1)], [Vector2(w / 2, -h / 2), Vector2(w / 2, h / 2), Vector2(-1, 0)],
+		[Vector2(w / 2, h / 2), Vector2(-w / 2, h / 2), Vector2(0, -1)], [Vector2(-w / 2, h / 2), Vector2(-w / 2, -h / 2), Vector2(1, 0)]]
+	for e in edges:
+		var a: Vector2 = e[0]
+		var b: Vector2 = e[1]
+		var inn: Vector2 = e[2]
+		var n := maxi(2, int(a.distance_to(b) / 0.22))
+		for k in range(n):
+			if r.randf() < 0.25:
+				continue
+			var t0 := float(k) / n
+			var t1 := float(k + 1) / n
+			var p0 := a.lerp(b, t0)
+			var p1 := a.lerp(b, t1)
+			var tip := a.lerp(b, lerpf(t0, t1, r.randf())) + inn * r.randf_range(0.06, 0.38) * (1.6 if k == 0 or k == n - 1 else 1.0)
+			for v in [p0, tip, p1]:
+				st.add_vertex(Vector3(v.x, v.y, 0.0))
+	return st.commit()
