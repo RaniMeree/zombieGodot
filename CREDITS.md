@@ -23,3 +23,15 @@ old_tyre, adjustable_wrench, spray_paint_bottles_02, metal_toolbox, propane_torc
 - Things left on the floors (`assets/props/home/`): Poly Haven, CC0: cardboard_box_01 (Rahul Chaudhary),
   WoodenChair_01 (Jake Mobley), trashbag (Benny Weimer), wine_bottles_01 (Rico Cilliers, Jurita Burger),
   throw_pillows_01 (Serhii Khromov). Simplified with tools/assets/prep.mjs.
+
+## Real cars (13 Dec 2026)
+`assets/vehicles/real/*.glb`, used by scripts/cars.gd in place of the plain pickups, sports cars and trucks. All by
+Rashad Ibrahimli (https://sketchfab.com/rashad-ibrahimli) on Sketchfab, licensed under CC BY 4.0
+(http://creativecommons.org/licenses/by/4.0/). Turned, scaled and given 1k textures with tools/assets/prep_cars.mjs.
+- sedan_a: "Abandoned Generic Sedan 1 - Game Ready" https://sketchfab.com/3d-models/abandoned-generic-sedan-1-game-ready-6a2169dafc254f399387a679305bb1bf
+- sedan_b: "Abandoned Generic Sedan 2 - Game Ready" https://sketchfab.com/3d-models/abandoned-generic-sedan-2-game-ready-db2df46c49f9441286c84c66208ef7ac
+- suv_wreck: "Crashed Abandoned Car - Game Ready" https://sketchfab.com/3d-models/crashed-abandoned-car-game-ready-66ef51a84c9843dda53bf0b4b9020011
+- pickup_wreck: "Crashed Abandoned Truck - Game Ready" https://sketchfab.com/3d-models/crashed-abandoned-truck-game-ready-1e9afcb999814bcfa2ea27b22df14059
+- pickup_rusty: "Rusty Abandoned Truck with Interior - Game Ready" https://sketchfab.com/3d-models/rusty-abandoned-truck-with-interior-game-ready-68f715c39c07464db59e099bb8dc2d4e
+- hatch_wreck: "Lowpoly Abandoned Simple Car Prop - Game Ready" https://sketchfab.com/3d-models/lowpoly-abandoned-simple-car-prop-game-ready-946f633dca3b4008926d7049e538008a
+- van_old: "Marmon Herrington Delivery Van" https://sketchfab.com/3d-models/marmon-herrington-delivery-van-9afec7ad1f5c460a8828682cb1981e22

@@ -22,6 +22,28 @@ const ENGINE_FAULTS := ["", "snapped fan belt", "split radiator hose", "burnt-ou
 const NEAR := 140.0
 const FAR := 170.0
 
+## Real cars (Sketchfab, CC BY 4.0, by Rashad Ibrahimli: see CREDITS.md), made game-sized
+## by tools/assets/prep_cars.mjs: nose to +X, wheels on the ground, real size in metres.
+## They take the place of the browser game's plain pickups, sports cars and trucks. A broken
+## one (engine fault or dead battery) gets a wreck with its bonnet up or doors hanging open;
+## one that runs gets a whole one. "" keeps the old look. Picked from the car's id, so every
+## player sees the same car. LOOKS: [name, length, width, height] (the body, not open doors).
+const REAL_DIR := "res://assets/vehicles/real/"
+const LOOKS := {
+	"sedan_a": ["rusty saloon car", 4.6, 1.72, 1.69],
+	"sedan_b": ["old saloon car", 4.7, 1.74, 1.67],
+	"suv_wreck": ["crashed SUV", 4.5, 1.98, 1.88],
+	"pickup_wreck": ["crashed pickup truck", 5.2, 2.29, 1.85],
+	"pickup_rusty": ["rusty pickup truck", 5.2, 2.19, 2.09],
+	"hatch_wreck": ["old hatchback", 4.0, 1.65, 1.4],
+	"van_old": ["old delivery van", 4.9, 2.6, 2.67],
+}
+const PICK := {
+	"sports": {"broken": ["sedan_a", "sedan_b", "suv_wreck"], "runs": ["hatch_wreck", "hatch_wreck", ""]},
+	"pickup": {"broken": ["pickup_wreck", "suv_wreck", "sedan_a"], "runs": ["pickup_rusty", "pickup_rusty", ""]},
+	"truck": {"broken": ["van_old"], "runs": ["van_old", "van_old", ""]},
+}
+
 var world  # world_tiles.gd
 var player
 var list: Array = []   # car states (cars.json records + speed, hp, node, body, spots)
@@ -43,12 +65,30 @@ func _ready() -> void:
 		c.hp = 100.0
 		c.node = null
 		c.body = null
+		_pick_look(c)
 		c.box = {"pos": Vector3.ZERO, "kind": "car", "label": "Glovebox and seats of the " + str(c.name), "items": null, "pile": null}
 		c.trunk = {"pos": Vector3.ZERO, "kind": "trunk", "label": "Trunk of the " + str(c.name), "items": null, "pile": null}
 		list.append(c)
 	print("Cars, boats and bikes: ", list.size())
 	if "--drive" in OS.get_cmdline_user_args():
 		get_tree().create_timer(12.0).timeout.connect(_test)
+
+
+## A real model for this car (PICK), with its name and size.
+func _pick_look(c: Dictionary) -> void:
+	if not PICK.has(str(c.kind)):
+		return
+	var broken := int(c.eng) > 0 or int(c.dead) > 0
+	var opts: Array = PICK[str(c.kind)]["broken" if broken else "runs"]
+	var look: String = opts[absi(str(c.id).hash()) % opts.size()]
+	if look == "" or not FileAccess.file_exists(REAL_DIR + look + ".glb"):
+		return
+	var l: Array = LOOKS[look]
+	c.look = look
+	c.name = l[0]
+	c.L = l[1]
+	c.W = l[2]
+	c.H = l[3]
 
 
 func fwd(c: Dictionary) -> Vector2:
@@ -225,7 +265,17 @@ func _process(dt: float) -> void:
 
 func _show(c: Dictionary) -> void:
 	var n := Node3D.new()
-	var shape: Node3D = world._load("car_" + str(c.id))
+	var shape: Node3D = null
+	if c.has("look"):
+		var mesh := WT.real_mesh_at(REAL_DIR, str(c.look))
+		if mesh != null and mesh.get_surface_count() > 0:
+			var mi := MeshInstance3D.new()
+			mi.mesh = mesh
+			if float(c.front) < 0.0:
+				mi.rotation.y = PI  # the model's nose is +X; this car faces -X
+			shape = mi
+	if shape == null:
+		shape = world._load("car_" + str(c.id))
 	if shape:
 		n.add_child(shape)
 	add_child(n)
